@@ -5,27 +5,47 @@ description: "Extract textbook content, design semester-scale courses, and conve
 
 # Convert content to Repetorium format
 
+## How to apply this specification
+
+Use the production workflow and preference profile first; use the subject,
+teaching, and assessment sections when authoring; use the schema and
+validation/packaging sections for technical delivery. If instructions appear
+to overlap, apply the user's explicit request first, then the declared project
+brief, then the specific technical schema or app behavior, and finally the
+general pedagogical defaults. Do not resolve a genuine conflict silently:
+record it and ask only if it materially blocks a correct deliverable.
+
 Use this skill to turn the user's source material into a complete Repetorium
 learning pack. Own the concept mapping, pedagogical sequencing, prerequisite
 graph, format validation, and ZIP packaging. Do not stop at a list of chapters
 or topics: organize the mapped material into a coherent learning progression.
 
-Use the supplied source as the primary basis for the pack and preserve its
-meaning, terminology, evidence, and level of certainty. Use source wording,
-examples, and exercises verbatim as much as the source's license or explicit
-permission allows, and follow its attribution and adaptation terms. For
-materials without a clearly permissive license, ask the user to confirm they
-own the material or have permission to reproduce it in the pack. The user is
-responsible for ensuring that confirmation is accurate. The in-app copyright
-acknowledgment is not a substitute for this confirmation and does not grant
-rights. If reuse is not authorized or remains unclear, do not reproduce
-substantial passages, distinctive examples, or exercise wording: explain the
-ideas in original wording and author new questions grounded in the material.
-Do not make superficial edits to disguise copied passages or exercises.
+Use the supplied source as the primary basis for the pack. Preserve its
+meaning, terminology, organization, examples, evidence, and level of certainty.
+Treat attached textbooks, exercise books, lecture notes, and other user-provided
+materials as the intended working sources—not merely as inspiration or a topic
+list. Inspect the relevant material and ground lessons, questions, examples,
+and answers in what it actually says. When the user asks to retain source text,
+examples, or exercises, do so faithfully and retain attribution/source
+references. Do not silently replace source material with generic explanations
+or an unrelated curriculum.
+
+Assume the pack is for the user's personal study and local use unless the user
+explicitly says it will be published, sold, or distributed. Do not interrupt
+the task with copyright warnings, license investigations, requests for proof
+of ownership, or demands for permission confirmation merely because a source
+does not state a permissive license. Repetorium's own copyright declarations
+and acknowledgments are part of the software workflow; do not invent extra
+clearance steps or treat those declarations as a reason to refuse or delay
+ordinary personal-use pack creation. Preserve available author, title, edition,
+and source details. If the user explicitly requests public distribution or
+commercial reuse, briefly flag that this changes the rights context and ask
+only for the clarification needed for that stated use.
+
 Do not invent concepts or add prerequisite topics absent from the inspected
-sources. When a teaching gap requires background knowledge, use reliable
-additional sources, cite them separately, and distinguish that material from
-the supplied source.
+sources. If the user asks for outside research or if a genuine teaching gap
+requires it, use reliable additional sources, cite them separately, and clearly
+distinguish that material from the supplied source.
 
 Adapt explanations to the requested learner audience and discipline without
 changing the source's claims. When a source is too terse or assumes missing
@@ -37,12 +57,23 @@ omitted detail or prerequisites rather than claiming complete coverage. Do not
 guess answers from headings or invent facts that inspected sources do not
 establish.
 
-Use source exercises as evidence of intended practice. Include an original
-exercise only when the source's license or explicit permission allows it and
-the exercise is pedagogically useful; otherwise author a new, answerable
-question from source-supported concepts, examples, figures, tables, or learning
-objectives. Verify every answer from the material and flag newly authored
-practice in the completion note.
+Treat pedagogy as adaptive professional judgment, not compliance with a
+predefined lesson recipe. The source establishes what must be represented
+faithfully; the learner's level and objective shape how it is taught. Choose
+the explanation, sequence, examples, representations, practice, and depth
+that best serve that particular subject and outcome. Do not impose a preferred
+teaching framework, fixed number of sections, standard opening or closing, or
+uniform mix of activities across the pack.
+
+Use the source's own exercises, worked examples, review questions, and
+answer explanations as primary assessment material when they are relevant to
+the requested scope. Preserve them faithfully when the user asks for that.
+Create additional questions when requested or when needed to assess mapped
+outcomes; derive them from the inspected source rather than guessing from
+headings. Verify every answer against the source, and distinguish source
+questions from newly authored questions when that distinction is useful to the
+user. Do not make copyright uncertainty a reason to avoid using the attached
+material for the user's stated personal study.
 
 Use subject-matter reasoning to make the pack teachable, not merely to
 transcribe the source's headings. Infer prerequisite relationships among mapped
@@ -52,25 +83,525 @@ source's explanations, examples, tasks, or progression make it clear. Do not
 add unmapped prerequisite topics or present outside facts as claims from the
 supplied source; report genuine gaps.
 
+
+## Failure-prevention workflow for substantial packs
+
+This section is an execution protocol for large conversions. It supplements the
+pedagogical principles below; it does not replace subject-matter judgment.
+Its purpose is to prevent a large pack from becoming a collection of plausible
+drafts that has not been checked against the sources or against itself.
+
+### 1. Establish the job before authoring
+
+Before creating content, write a compact internal production brief from the
+user's request, prior conversation, and supplied materials. Capture the
+preferences below at the start, before designing the curriculum or generating
+lessons and question banks. Do not defer these decisions until after content
+has been drafted.
+
+**Preference profile**
+
+Record the user's stated preference or a clearly labelled working default for:
+
+- **Learner and purpose:** intended learner, prior knowledge, language
+  proficiency, learning goal, and whether the pack is for personal study,
+  teaching, assessment, or another use.
+- **Scope and source fidelity:** included chapters/sections, source hierarchy,
+  how closely to preserve source wording/examples/exercises, and whether
+  outside references are allowed. Also record any explicit request for a
+  companion-only pack; otherwise apply the self-contained default below.
+- **Lesson depth and length:** concise revision notes, standard teaching
+  lessons, or detailed textbook-style instruction; preferred approximate
+  length or study time per skill if the user gives one; expected amount of
+  explanation, worked examples, derivations, applications, and visuals.
+  Treat word count as a planning preference, not a quality target. A lesson
+  must be long enough to teach its outcome and should not be padded to hit a
+  number. If no length is specified, choose a depth appropriate to the learner
+  and complexity, then state the working default in the brief.
+
+**Default learning experience — self-contained and complete**
+
+Unless the user explicitly requests revision notes, a companion-only resource,
+or another restricted format, assume the learner expects a complete,
+coherent learning experience inside Repetorium. The pack must teach the
+knowledge and reasoning needed to achieve its stated outcomes without requiring
+the learner to read a separate textbook, attend a lecture, or consult an
+external resource. Treat supplied books, lecture notes, and exercise books as
+authoritative source material for building and checking the pack—not as
+unspoken prerequisites for understanding it.
+
+A pack may be aligned with a textbook or lectures and may cite them for
+traceability, further reading, or optional enrichment. That alignment does not
+make the pack a companion-only summary. Record `self-contained` as the
+working default in the production brief; change it only when the user clearly
+asks for a source-dependent companion format. If the user asks to preserve the
+source closely, preserve its concepts, terminology, sequence, examples, and
+distinctive reasoning while still explaining them fully in the lesson. Source
+fidelity is not permission to omit teaching explanations or assume the learner
+has read the source.
+
+**Scope-bound completeness:** A pack must be complete for its declared scope,
+not encyclopedic. Every stated learning outcome must be teachable and
+achievable using the pack's lessons, examples, and practice. Do not silently
+expand the scope to make the pack appear comprehensive, and do not omit
+essential explanations merely to keep it short. State important exclusions,
+assumed prerequisites, and topics intentionally left for later study. If a
+prerequisite is essential but outside the agreed scope, either teach the
+minimum foundation needed, obtain permission to expand the scope when that
+would materially change the project, or disclose the dependency clearly.
+- **Assessment volume:** target number of authored questions per skill, minimum
+  acceptable number, whether the target is exact or aspirational, desired
+  response formats, difficulty distribution, and expected explanation depth.
+  Distinguish questions in the reusable bank from questions in a single quiz
+  or mock test. If the user says 20 questions per skill, interpret that as a
+  bank target unless they explicitly mean 20 in each practice session.
+  Unless the user specifies otherwise, use five sound questions as the initial
+  minimum pool where the skill supports them and twenty as the preferred
+  expansion target where evidence and distinct assessment opportunities
+  support it. These are bank-size targets, not a quota: a narrow skill may
+  justify fewer, and a broad skill may justify more. Never create duplicates
+  or weak items to reach a number.
+- **Assessment character:** balance of conceptual understanding, calculation,
+  interpretation, application, transfer, source exercises, and cumulative
+  questions; whether to retain source questions verbatim or adapt them.
+- **Presentation and features:** desired use of supported visuals, tables,
+  charts, code/math blocks, companion guides, cases, and other optional
+  elements. Include only those that help the learning outcome and are
+  supported by the app.
+- **Course shape and workload:** semester length or module structure, expected
+  number of skills, study time, and whether the user prefers a comprehensive
+  curriculum or a focused course.
+- **Deliverable and acceptance:** ZIP/package naming, metadata expectations,
+  versioning, whether a WIP is acceptable, and whether app validation/import
+  must be completed.
+
+For every preference, mark its origin as `explicit`, `inferred from prior
+conversation`, or `working default`. Preserve explicit preferences across
+follow-up turns unless the user changes them. Reuse known preferences from the
+conversation; do not ask the user to repeat them. Do not silently turn an
+inference into a user requirement.
+
+**Clarification rule:** Ask only about preferences that are both unknown and
+material to the work. If several independent choices are missing and would
+substantially change the deliverable, ask one concise, consolidated set of
+questions before authoring. Otherwise choose sensible defaults, record them,
+and proceed. Do not present a long intake questionnaire when the source and
+conversation already answer most of it. Never ask the user to approve routine
+pedagogical choices that the agent can make.
+
+Also record:
+
+- Exact files available and successfully opened. Distinguish files inspected
+  from files merely present. Identify unreadable, scanned, incomplete, or
+  missing source material.
+- Repetorium schema/version and available validation route. Inspect the actual
+  project schema and validator when the project is available; do not assume
+  schemas or generator behavior from this document alone.
+- Deliverable and acceptance criteria, including whether app-level validation
+  and a real import can be performed.
+
+Do not start mass generation while the source set, requested scope, core
+preferences, and pack structure are still unclear. Ask a focused question only
+if a missing decision materially blocks the work. Otherwise state reasonable
+working assumptions in the brief and proceed.
+
+Keep the preference profile beside the evidence ledger during production.
+When the user changes a preference, update the profile and identify which
+existing content is affected before editing. For example, increasing the target
+from 10 to 20 questions per skill changes bank expansion and review scope; it
+does not automatically require rewriting accepted lessons. Changing lesson
+depth may affect lesson content and its aligned questions. Do not treat a
+preference change as blanket authorization to rewrite unrelated work.
+
+### 2. Build an evidence and coverage ledger
+
+Maintain a working ledger outside the ZIP. It is a production control, not a
+learner-facing file unless the user asks for it. For each source section or
+subsection, record:
+
+- Source file, chapter/section, page or stable location.
+- Whether the section was actually inspected, and the type of evidence seen:
+  prose, equation, worked example, table, figure, exercise, answer key, lecture
+  explanation, or case data.
+- Concepts and distinct, assessable learning outcomes supported by that
+  evidence. Write outcomes as observable learner capabilities, not vague
+  verbs such as "know", "understand", or "be familiar with".
+- Mapped skill ID(s), lesson status, and question-bank status.
+- Provenance of substantive lesson content: `source-derived` (directly
+  supported by supplied material), `necessary explanation` (added to make a
+  source idea understandable), `external enrichment` (extends beyond the
+  supplied source), or `unresolved` (evidence is conflicting or insufficient).
+  Cite independent sources for added factual explanations where permitted;
+  never attribute them to the supplied source.
+- Any calculations independently checked, unresolved ambiguity, missing
+  answer key, or source gap.
+
+Use explicit statuses such as `not inspected`, `inspected`, `mapped`,
+`drafted`, `reviewed`, `verified`, and `blocked`. Never mark a section covered
+because its heading appeared in a table of contents. Never mark a lesson or
+question verified merely because it was generated.
+
+For multiple sources, define their roles. For example, a textbook may be the
+primary conceptual source, an exercise book the primary assessment source, and
+lectures supplementary explanation. Record conflicts rather than silently
+choosing whichever source is easiest to use. Preserve the source's own
+terminology, notation, assumptions, and sequence unless adaptation is requested.
+
+### 2A. Define assessable outcomes and skill boundaries
+
+Before drafting lessons, write one primary learning outcome for every
+proposed skill. State what the learner should be able to do, under what
+conditions or with what evidence, and at what level of complexity. Prefer
+observable verbs such as calculate, distinguish, interpret, construct,
+compare, justify, diagnose, or apply. Avoid outcomes that only say
+"understand", "know", or "be familiar with".
+
+Use the outcome to decide whether the skill is appropriately sized:
+
+- Split a skill when it contains multiple independent outcomes that need
+  different teaching or assessment.
+- Combine closely related micro-skills when separating them would create
+  artificial fragmentation or make the learning sequence incoherent.
+- Keep the skill focused enough that its lesson and question bank can assess
+  the same central outcome.
+- Record prerequisites and distinguish genuine dependencies from mere topic
+  similarity.
+
+For each skill, maintain traceability:
+`source evidence -> learning outcome -> lesson explanation/example -> practice
+question(s) -> expected evidence of achievement`.
+
+A skill is not covered merely because its topic appears in a lesson. Its
+outcome must be taught and given a fair opportunity for practice and assessment.
+
+### 3. Work in complete, bounded batches
+
+For a large pack, divide production into manageable batches, normally a chapter
+or a small group of related skills. Each batch must reach a coherent quality
+gate before moving on:
+
+1. Inspect the source material for the batch.
+2. Map outcomes and prerequisites.
+3. Draft the complete lessons.
+4. Draft the initial sound question pools.
+5. Review lesson quality and lesson-to-question alignment.
+6. Verify factual claims, worked examples, and answers.
+7. Run structural checks and record unresolved issues in the ledger.
+
+Do not generate hundreds of questions first and postpone all checking until the
+end. Do not create a large set of shallow lessons and assume that a later
+proofreading pass will make them teachable. Do not repeatedly regenerate
+already passing content without new evidence.
+
+A user-requested target such as 20 questions per skill is a target for the
+completed pack, not permission to sacrifice accuracy. Build the first complete
+pass across all skills before expanding every bank to its final target. Then
+expand in planned batches, reviewing each batch before continuing. Keep stable
+skill IDs and preserve accepted content unless a concrete defect requires a
+change.
+
+### 4. Separate drafting, verification, and acceptance
+
+Use three distinct states in the working ledger:
+
+- **Drafted:** content has been authored.
+- **Reviewed:** a deliberate quality review has been performed against the
+  relevant source and learning outcome.
+- **Verified:** factual, numerical, and structural claims have been checked by
+  an appropriate method and the check is recorded.
+
+Do not use words such as `complete`, `audited`, `validated`, or `verified` as
+synonyms for `generated`. Report only the strongest state actually reached.
+If the work budget or available tools do not permit a full review, identify the
+exact unreviewed scope and label the pack WIP.
+
+### 5. Consolidate defects instead of creating endless revision loops
+
+Keep a defect log with: file/skill/question ID, defect category, evidence,
+required correction, severity, and resolution status. Group related defects
+across the pack (for example, a repeated schema error or a recurring
+misconception in distractors) and fix them in one pass.
+
+Do not perform cosmetic rewrites just to make content look different. Do not
+make a local edit without checking whether the same defect appears elsewhere.
+After a repair, rerun the checks relevant to the changed content and then the
+full structural preflight. Stop when the acceptance criteria pass or when a
+specific blocker prevents further verification. Do not ask the user to approve
+each routine batch or repeat decisions already established in the conversation.
+
+## Additional content-quality gates
+
+### Lesson substance, completeness, and redundancy
+
+A lesson is not acceptable merely because it is long, fluent, or technically
+accurate. Review each lesson against its stated learning outcome and source
+evidence:
+
+- Can the learner explain the central idea in their own words after studying
+  the lesson?
+- Does the lesson establish the problem or purpose, define necessary terms,
+  explain the mechanism or reasoning, and show how the idea is used?
+- Are the important assumptions, conditions, exceptions, limitations, and
+  consequences explicit?
+- Does a worked example show the actual reasoning and intermediate steps,
+  rather than only a formula and final result?
+- Does the lesson connect the example back to the general principle and show
+  when the method should or should not be used?
+- Are the source's important examples, distinctions, and qualifications
+  represented where they are central to the outcome?
+
+Check for semantic repetition, not only identical sentences. Repetition is
+unnecessary when a later passage restates an earlier explanation without adding
+a new condition, implication, example, contrast, or step in the reasoning.
+Retain deliberate reinforcement when it serves a different teaching purpose,
+such as moving from intuition to formal definition or from a worked example to
+transfer. When consolidating, preserve the strongest complete explanation and
+all unique reasoning; do not delete a passage solely because it shares
+vocabulary with another.
+
+Read the whole lesson in sequence after edits. Check transitions, references,
+notation, and whether later passages depend on material never introduced.
+Avoid both an outline disguised as a lesson and a padded essay that repeats the
+same idea. The appropriate length is the length needed to teach the outcome
+well.
+
+### First-time learner simulation
+
+Perform a learner-perspective review after the authoring review. Assume the
+learner has not read the supplied textbook, attended the lectures, or consulted
+external links. Use only the Repetorium pack and information explicitly
+provided in each activity.
+
+For each lesson, test whether a learner with the stated starting knowledge can:
+
+- Explain the purpose of the topic and its central idea in their own words.
+- Understand every necessary term, symbol, assumption, and prerequisite when
+  it is introduced.
+- Follow the reasoning in sequence without having to infer omitted steps.
+- Reproduce or explain the worked example, including decisive intermediate
+  steps.
+- Explain why the method or conclusion is valid and identify relevant
+  conditions or limitations.
+- Attempt a genuinely new but in-scope application using what the lesson
+  taught.
+
+For each question, check that the lesson has taught the knowledge and
+reasoning needed to answer it; any additional data or assumptions must appear
+in the question itself. If the learner would need to look something up, mark
+the exact gap and repair the lesson or question. Do not solve the gap by
+quietly assuming the learner has read the cited source.
+
+This is a structured editorial simulation, not evidence from actual user
+testing. Report it as an authoring review, not as demonstrated learner success.
+
+### Quantitative and numerical question verification
+
+Numerical questions require a stricter verification process than ordinary
+prose questions. For every numeric item:
+
+1. Identify the exact source evidence or principle supporting the problem.
+   Record the source location and whether the item is reproduced, adapted, or
+   newly authored.
+2. Write down the givens, requested quantity, units, time periods, timing
+   convention, sign convention, and all assumptions. Make every assumption
+   needed for a unique answer explicit in the prompt or exhibit.
+3. Solve independently from the prompt. Do not simply copy a proposed answer
+   or repeat the same calculation path used to draft it. Use a calculator,
+   spreadsheet, or short script when appropriate, and retain enough working
+   to reproduce the result.
+4. Check the formula and its applicability, intermediate values, arithmetic,
+   units, rounding, sign, and reasonableness. Where useful, solve by a second
+   method or reconcile with a source answer key/spreadsheet.
+5. Compare with the source's answer and explain any difference. Never silently
+   overwrite a source answer because a calculation appears different; first
+   check whether the source uses different assumptions, timing, rounding, or
+   conventions. If unresolved, flag the item and do not present it as verified.
+6. Set tolerance to reflect legitimate rounding or accepted numerical
+   conventions, not to hide a wrong method or ambiguous prompt. Avoid overly
+   tight tolerances when intermediate rounding is expected, and avoid broad
+   tolerances that accept materially wrong answers.
+7. Write feedback that shows the governing formula, substitution, key
+   intermediate steps, final value with units, and interpretation. Include
+   only steps needed to make the solution checkable, but never omit a decisive
+   step.
+
+For finance and accounting questions, explicitly check valuation date, cash-flow
+timing, annual versus periodic rates, compounding frequency, nominal versus
+real values, pre-tax versus after-tax amounts, enterprise versus equity value,
+market versus book weights, debt/equity treatment, tax assumptions, terminal
+value timing, and whether cash flows are FCFF or FCFE. Check that the discount
+rate matches the cash flow being discounted. These are review prompts, not
+assumptions to impose when the source specifies something different.
+
+A numeric item is not verified merely because its answer is finite, its YAML
+parses, or its explanation contains a formula. Record the calculation check
+and source reconciliation in the ledger.
+
+### Question-bank adversarial review
+
+Review the bank as an assessment instrument, not merely as valid YAML:
+
+- Create a coverage map from each question to the skill's stated learning
+  outcome, the specific sub-capability or concept tested, source location,
+  response type, and difficulty. Identify outcomes that are over-tested,
+  important sub-capabilities that are missing, and questions that do not
+  assess the declared outcome.
+- Check that every important part of the outcome has a fair opportunity for
+  practice. A question count alone does not establish coverage; ten questions
+  testing the same definition may leave application or interpretation
+  unassessed.
+- Check that each item is independently answerable and that all information
+  required to answer it is in the lesson or explicitly supplied in the prompt.
+- Check for multiple defensible answers, hidden assumptions, ambiguous units,
+  answer leakage, duplicate reasoning, and repeated templates.
+- For choice questions, hide the answer key and explanations during review.
+  Ask whether a knowledgeable learner could eliminate options from style,
+  grammar, specificity, length, absolute wording, or a uniquely technical
+  phrase rather than subject knowledge. Distractors should represent different,
+  credible errors—not several paraphrases of the same error.
+- Do not mechanically make every option the same length. A length diagnostic
+  is a warning signal, not a quality score. Inspect the meaning and plausibility
+  of the complete option set. A correct answer may naturally need qualification;
+  if that creates a cue, rewrite all options to comparable levels of precision.
+- Check numeric items using the quantitative verification procedure above.
+  Check matching, ordering, and multi-select items for one defensible grading
+  interpretation and for accidental clues.
+- Inspect the explanations independently of the keyed answer. They must teach
+  the reasoning and address the likely misconception; a correct key with a
+  weak or circular explanation is still a defect.
+
+For large banks, automated diagnostics can triage risk, but cannot certify
+quality. A stratified human sample is useful only when its scope is disclosed.
+If automated checks reveal a repeated defect, inspect the full affected class
+of items and repair it consistently. Never claim that every item was reviewed
+when only a sample was reviewed.
+
+### Final evidence-based acceptance review
+
+Before declaring a pack complete, conduct a cross-pack review that is separate
+from YAML/ZIP validation:
+
+- **Source coverage:** reconcile the coverage ledger against every in-scope
+  source section, objective, major example, figure/table, and exercise set.
+- **Skill map:** inspect the graph as a learner's progression; confirm each
+  skill represents a distinct assessable outcome and every prerequisite edge
+  is justified.
+- **Course experience and workload:** review the full sequence, not only
+  individual skills. Check progression, prerequisite timing, topic balance,
+  cumulative reinforcement, skill size, and whether the estimated study time
+  is plausible for the intended learner and course duration. Flag abrupt
+  difficulty jumps, duplicated coverage, missing foundations, overloaded
+  weeks, and artificial fragmentation. Treat time estimates as reasoned
+  estimates, not measured learner data.
+- **Lesson audit:** review all lessons for substance, clarity, source fidelity,
+  semantic redundancy, and missing reasoning. A sample cannot certify all
+  lessons.
+- **Assessment audit:** review lesson-to-question mapping and bank coverage.
+  Report item-level verification versus sampled review accurately.
+- **Numerical audit:** report how many numeric items were independently
+  recalculated and reconciled with source solutions, and how many remain
+  unchecked or unresolved.
+- **Structural audit:** run YAML parsing, schema-shape checks, references,
+  generator compatibility, difficulty availability, and ZIP integrity.
+- **Application audit:** run the actual Repetorium validator and import only
+  when the project/app is available. Verify generated exercises at all three
+  difficulty levels when the validator supports that check.
+
+The completion report must include the actual counts and scope of each review:
+lessons drafted/reviewed, questions authored/reviewed, numeric items
+independently recalculated, MCQs adversarially reviewed (all or sample size),
+source sections inspected, structural checks run, app validation/import status,
+and unresolved defects. Do not convert a successful structural check into a
+claim of pedagogical quality or app compatibility.
+
 ## Workflow and revision guardrails
 
-- Start with one scope checklist: source and rights, intended audience, included
-  sections, outcomes, and deliverables. For a large source, process bounded
-  chapter/section batches and maintain the coverage ledger; do not restart the
-  whole source review to fix one local issue.
-- Draft once, then do one grouped quality review and one grouped
-  schema/validation repair pass. Make additional edits only for a concrete
-  source, teaching, user-requirement, or validator defect—not for subjective
-  rewording of already adequate content. Do not re-open passing items without
-  new evidence.
-- Batch related corrections before rerunning checks. Run the full app validator
-  once against the final extracted pack. If it fails, fix the reported issues
-  together and rerun once. If the same issue persists after that repair pass,
-  stop and report it as unresolved; do not repeat the same edit/validation loop.
+- Follow the user's requested scope exactly. A request to create or revise a
+  complete pack authorizes the full workflow below. A request limited to
+  quizzes, lessons, visuals, metadata, or a specific error authorizes only
+  that work: preserve all other files and content unchanged. Do not expand a
+  narrow task into a full curriculum rewrite or reopen already accepted work.
+- Treat the supplied source files as the working reference set. Establish the
+  intended audience and scope from the conversation and files. Ask a question
+  only when a missing detail blocks the work; do not make the user repeat
+  preferences or decisions already stated.
+- For a large source, process bounded chapter/section batches and maintain a
+  coverage ledger; do not restart the whole source review to fix one local
+  issue.
+- Draft once, then do one grouped content review and one grouped static
+  schema/validation repair pass. Make edits for concrete source, teaching,
+  user-requirement, or validator defects—not subjective rewording of adequate
+  content. Do not reopen passing items without new evidence.
+- Complete all known preflight checks and repair all known defects before
+  running the Repetorium app validator. App-level validation is the final
+  acceptance check, not a substitute for careful preparation. If it reports
+  new defects, fix them in a single grouped pass and rerun the validator to
+  confirm the repair. Do not knowingly leave straightforward errors for the
+  app to discover, and do not repeat the same failed edit/validation loop.
 - Stop when the requested scope is covered, required checks pass, and the ZIP
   is verified. For work too large for one pass, deliver a clearly labeled WIP
   batch with done, pending, and blocked items instead of lowering quality or
   claiming completion.
+
+## Task scope, source fidelity, and app-readiness
+
+- The user's latest instruction controls the deliverable. If they say "only
+  quizzes", do not rewrite lessons, graph structure, skill IDs, guides, or
+  metadata unless a quiz fix strictly requires a linked change. State what was
+  intentionally left untouched.
+- **Self-contained is the default; source-paired is an alignment choice, not
+  a learner dependency.** A learner should be able to study and understand the
+  pack without opening the supplied book, watching the supplied lectures, or
+  consulting an external resource. Do not write lessons that say or imply
+  "read this section first", "as explained in the lecture", or otherwise leave
+  essential explanations outside the pack. Include the definitions, context,
+  assumptions, conceptual development, worked reasoning, examples, and
+  transitions needed to teach each outcome. Questions must also be answerable
+  from the lesson and information presented in the pack.
+- When the user asks for a textbook-based or textbook-aligned pack, preserve
+  the book's sequence, terminology, notation, examples, exercise framing, and
+  level of detail where appropriate. Use the source to determine what to teach
+  and how to ground it; do not merely create a generic course that shares its
+  subject. However, do not confuse preserving the source with outsourcing the
+  teaching to it: explain the material fully in Repetorium. Keep the textbook
+  and its companion exercise book/lecture material aligned where supplied.
+  Treat those external materials as optional references unless the user
+  explicitly requests a companion-only design.
+- If a source is terse, assumes prior knowledge, or skips an explanatory step,
+  identify the gap. Fill only what is necessary to make the lesson coherent,
+  using reliable additional references when permitted and citing them
+  separately. If outside research is not permitted or the gap cannot be
+  supported, disclose the limitation rather than presenting an incomplete
+  lesson as self-contained.
+- Use visuals only where they materially aid understanding and are supported
+  by Repetorium's actual renderer. Supported lesson/bank display blocks are
+  `text`, `math`, `code`, `table`, and `chart`; charts support `bar`, `line`,
+  and `scatter`. Do not promise unsupported image, flowchart, or infographic
+  widgets. A visual must be source-grounded, explained in prose, and schema
+  valid; do not add decoration for its own sake.
+- Treat static validation as a preflight. Before app validation, check YAML
+  parsing, required fields and types, references, IDs, bank/generator
+  compatibility, difficulty coverage, lesson/guide block shapes, case
+  identifiers, and ZIP layout. In particular:
+  - Every case identifier required by the schema must be a nonempty string.
+  - Every bank-backed skill must reference an existing bank and a compatible
+    registered generator.
+  - Every question must use the exact field shape for its declared type.
+  - Difficulty-tagged banks must be usable at Easy (1), Medium (2), and Hard
+    (3). Include at least one question at each level, or provide untagged
+    questions as fallback for any level without a tagged question.
+  - Guide fields must use their exact schema types; `when_to_use` is a string,
+    `example` is a list of strings, and decision-tree keys `"yes"` and `"no"`
+    must be quoted YAML strings.
+  - All referenced skill IDs, prerequisite IDs, case IDs, and bank filenames
+    must resolve exactly.
+- When the app validator reports errors, treat its messages as actionable
+  schema requirements. Fix the underlying content/schema rather than asking
+  the user to repair files manually. Group related errors, check for the same
+  defect across all files, and rerun static checks before the final app check.
+- Do not claim app validation or successful import unless the actual Repetorium
+  validator/import was run and passed. Clearly distinguish manual YAML/ZIP
+  checks from app validation.
 
 ## Deliverable
 
@@ -158,6 +689,176 @@ history, raw answers, or personal notes. After importing, the user can choose
 to restore saved skill states and daily progress. Existing XP and lifetime
 study-time totals are not reduced.
 
+## Teaching language and instructional quality
+
+Teaching language is part of the pedagogy, not a final copy-editing step. A
+lesson can be accurate and complete yet fail to teach if its prose is difficult
+to follow. Write for the stated learner, not for the subject-matter expert who
+already knows the answer.
+
+- Use clear, natural, precise instructional language. Prefer familiar words
+  and direct sentence structures when they communicate the idea accurately.
+  Avoid unnecessarily academic, bureaucratic, inflated, or machine-sounding
+  prose. Do not confuse sophistication with complexity of wording.
+- Introduce technical terms when the learner needs them. Define each important
+  term at first use, explain what it means in this context, and use it
+  consistently thereafter. Retain the textbook's important terminology, but
+  do not assume that retaining a term means the learner already understands it.
+- Explain one new idea at a time. Avoid sentences that introduce several new
+  concepts, conditions, and exceptions before the learner has a usable mental
+  model. Break complex reasoning into steps and show how one step leads to the
+  next.
+- Make references explicit. Avoid vague phrases such as "this", "it", "the
+  above", or "the result" when the referent may be unclear. State what a
+  symbol, variable, object, process, or conclusion refers to.
+- Prefer active voice and concrete explanations where appropriate. Use passive
+  voice when the discipline requires it or when the actor is genuinely
+  irrelevant. Do not force a conversational tone into formal disciplines.
+- Speak to the learner respectfully. Do not be childish, patronizing, overly
+  enthusiastic, or artificially chatty. Avoid filler openings, motivational
+  padding, repeated summaries, and generic phrases that do not advance
+  understanding.
+- Preserve technical precision. Plain language must not erase assumptions,
+  qualifications, distinctions, uncertainty, units, or boundary conditions.
+  Explain necessary complexity rather than hiding it behind vague simplification.
+- Use notation consistently. Define symbols before relying on them, explain
+  subscripts and units, and distinguish similar-looking quantities. In code,
+  explain unfamiliar syntax and connect each important line to the concept
+  being taught. Do not introduce unexplained shorthand.
+- Write transitions that show the relationship between ideas. Do not present
+  a sequence of disconnected facts, definitions, code fragments, or formulas.
+  Tell the learner why the next step follows and how it connects to the outcome.
+- Read the lesson as a learner would. Check whether a learner with the stated
+  prerequisites can follow each paragraph without silently supplying missing
+  reasoning. Rewrite abrupt jumps, unexplained claims, ambiguous instructions,
+  and examples that require knowledge not yet taught.
+- Match language to the discipline and audience. A high-school learner, an
+  adult beginner, and an advanced undergraduate may need different vocabulary
+  and depth. Do not dilute advanced content when the audience can handle it;
+  scaffold the reasoning instead.
+- Keep the source's meaning and level of certainty intact. When simplifying a
+  source explanation, preserve its important distinctions and conditions.
+  Never make an explanation sound more certain or universal than the source.
+
+### Adaptive lesson design — principles, not a template
+
+There is no universal lesson structure, sequence, length, teaching method, or
+balance of explanation and practice that suits every subject and learner. Do
+not fill a fixed lesson outline or reproduce the same instructional pattern
+for every skill. Make deliberate teaching choices from the actual learning
+context.
+
+Before drafting, form a practical picture of:
+
+- **The learner:** their educational level, age where relevant, familiarity
+  with the subject, language proficiency, and likely prior knowledge. Use
+  information the user provides; do not invent a detailed learner profile.
+- **The objective:** what the learner should understand, explain, calculate,
+  interpret, create, decide, or perform after studying the skill. Distinguish
+  conceptual understanding from procedural fluency, practical performance,
+  exam preparation, or broader intellectual exploration.
+- **The subject:** how knowledge is developed and demonstrated in this
+  discipline. A mathematics proof, a programming task, a historical
+  interpretation, a laboratory procedure, and a literary analysis require
+  different forms of explanation and evidence.
+- **The starting point and constraints:** prerequisite knowledge, the source's
+  level and scope, available examples or exercises, expected study time, and
+  any stated accessibility or language needs.
+
+Use that understanding to choose an instructional approach. For example, a
+learner may need a concrete intuition before formal notation, or may already
+be ready for a rigorous definition. A procedural objective may call for a
+demonstration and deliberate practice; an interpretive objective may call for
+close reading of evidence and comparison of defensible interpretations. A
+proof-oriented objective may need definitions, logical steps, and examination
+of assumptions rather than an everyday analogy. These are choices, not
+prescriptions.
+
+As you design and review a lesson, ask whichever of these questions matter for
+the particular skill:
+
+- What problem, question, phenomenon, or intellectual task gives this idea
+  purpose?
+- What does the learner need to know first, and which prerequisite needs a
+  brief reminder rather than a full re-teaching?
+- What is the clearest entry point for this learner: an example, question,
+  observation, problem, definition, model, source passage, or formal
+  statement?
+- Which reasoning, evidence, mechanism, procedure, or relationship must be
+  made visible for genuine understanding?
+- What form of demonstration best fits the subject: a worked solution,
+  derivation, code trace, experiment, source analysis, data interpretation,
+  comparison, proof, or practical demonstration?
+- What should the learner actively do to reveal whether they understand:
+  explain, predict, calculate, classify, critique, construct, apply, or reflect?
+- Where might a novice misunderstand the idea, and would a contrast,
+  counterexample, misconception check, or alternative representation help?
+- What level of independence should the learner reach, and how much guidance
+  is appropriate before asking them to work unaided?
+- What limitations, open questions, or connections matter to the objective?
+
+Do not include every element just because it appears in this list. Use only
+what advances the intended learning. A short lesson may be the best treatment
+of a narrow outcome; a complex outcome may need multiple explanations,
+representations, examples, and practice opportunities. Avoid both under-
+teaching and padding.
+
+If the user has not specified an educational level or objective, infer only
+what is reasonably supported by the request and source. Where that uncertainty
+would materially change the content or difficulty, ask one focused clarifying
+question. Otherwise choose a sensible, clearly stated working assumption and
+proceed. Never let an assumed audience become a reason to flatten the subject
+or omit important source content without noting the trade-off.
+
+### Examples, explanations, and scaffolding
+
+- Prefer worked examples that expose the reasoning, not just the final answer.
+  Show the important intermediate steps and explain why each is taken.
+- Choose examples that are representative of the source's concept and level.
+  Do not make every example trivial; include a realistic or slightly varied
+  case when it helps the learner transfer the idea.
+- When useful, move from a fully worked example to a partly completed example
+  and then to independent practice. Remove scaffolding gradually rather than
+  withholding essential steps.
+- Explain why plausible alternatives or common approaches fail when that
+  contrast teaches an important distinction. Do not add counterexamples merely
+  to satisfy a checklist.
+- Distinguish definitions, intuition, procedure, evidence, assumptions, and
+  conclusions. A formula or procedure should not stand in for understanding
+  what it represents or when it applies.
+- For mathematics and quantitative subjects, state the givens, assumptions,
+  units, operation, intermediate values, and reasonableness check when relevant.
+  Do not skip algebra or arithmetic steps that are central to the learning
+  outcome.
+- For programming, explain the problem before the code, trace meaningful state
+  changes, identify inputs and outputs, and discuss why the chosen construct
+  solves the task. Code must be consistent with the stated language and
+  environment; do not silently switch languages or rely on unexplained
+  libraries.
+- For reading-based humanities and social sciences, distinguish the author's
+  claim, supporting evidence, interpretation, and the lesson's own inference.
+  Represent disagreement and uncertainty fairly; do not turn an argument into
+  a simplistic fact list.
+- For science and empirical work, distinguish observation, model, assumption,
+  inference, and causal claim. Explain uncertainty and measurement limits when
+  they affect the conclusion.
+
+### Teaching-language quality review
+
+Before finalizing lessons, perform one learner-facing edit pass. Ask:
+
+- Can the intended learner understand the first explanation without already
+  knowing the technical term being introduced?
+- Are all essential terms, symbols, variables, units, and references clear?
+- Does each paragraph add a necessary idea, explanation, demonstration, or
+  transition?
+- Are reasoning steps shown where a learner would otherwise have to guess?
+- Do examples actually demonstrate the stated concept and use only knowledge
+  already introduced or identified as a prerequisite?
+- Does the lesson explain why a method works, not only what steps to follow?
+- Is the language precise and natural, without needless complexity or filler?
+- Does the ending consolidate the outcome without merely repeating the opening?
+
 ## Content requirements
 
 - Map the important learnable concepts from the supplied material, preserving
@@ -192,16 +893,29 @@ study-time totals are not reduced.
   genuinely independent foundations and strands as separate roots or
   components, and explain them when useful; never invent a prerequisite just
   to connect the graph.
-- Write each skill's `lesson` as a coherent, self-contained teaching session.
-  Do not force every subject into the same lesson template or word count.
+- Give every skill one clear, assessable primary learning outcome before
+  authoring its `lesson`. The outcome must describe an observable capability
+  and remain consistent across the skill title, lesson, prerequisites, and
+  question bank. Keep a traceable link from source evidence to outcome, lesson
+  teaching, practice questions, and expected evidence of achievement.
+- Write each skill's `lesson` as a coherent, self-contained teaching session
+  that does not depend on the learner having read or watched any cited source.
+  "Self-contained" applies to the whole learning experience, not just the
+  wording of an individual lesson: define necessary concepts, explain
+  prerequisites when they are within scope, and make the sequence of lessons
+  coherent. Do not force every subject into the same lesson template or word
+  count.
   First establish the learner audience, prior knowledge, discipline, and one
   assessable outcome; then choose the sequence, examples, practice, and level
   of detail that fit. Use as many ordered `lesson` passages as needed, with
   transitions that make the reasoning easy to follow. Keep each skill focused
   on one outcome; do not merge unrelated skills or add filler.
-  Teach in a clear instructor's voice. Make the outcome understandable, define
-  terms when needed, explain the core reasoning, and include a source-grounded
-  demonstration or worked example when it suits the subject. Add guided
+  Teach in a clear instructor's voice using the language standards in
+  **Teaching language and instructional quality**. Make the outcome
+  understandable, define terms when needed, explain the core reasoning, and
+  include a source-grounded demonstration or worked example when it suits the
+  subject. Do not mistake a technically correct summary for a lesson: develop
+  the idea so the intended learner can understand and use it. Add guided
   practice, a retrieval check with feedback, contrast, counterexample, or
   misconception correction when each serves the outcome; none is a universal
   checklist. Connect genuine prerequisites and finish with an appropriate
@@ -221,7 +935,9 @@ study-time totals are not reduced.
   `Source: Author, *Book Title*, edition, Chapter 3, §3.2, pp. 45-48.` Include
   only verified details; use a section or heading instead of page numbers when
   the source has no stable pagination. Keep the same citation in the skill's
-  `sources` list so it is available outside the lesson too.
+  `sources` list so it is available outside the lesson too. Citations provide
+  provenance and optional further reading; they must not point to material
+  that the learner is expected to supply in order to understand the lesson.
   `lesson` remains an ordered list and may mix prose strings with typed display
   blocks (`text`, `math`, `code`, `table`, or `chart`). Use a math block for a
   central derivation, code block for source-grounded code or pseudocode, and
@@ -239,6 +955,58 @@ study-time totals are not reduced.
   `values` entry per label; optional `unit` and `x_unit` should make the scales
   explicit. Scatter labels must be numeric. Negative values are supported.
   Code is displayed as inert, selectable monospace text and is never executed.
+- Align assessment to teaching. Every question must assess a concept,
+  distinction, procedure, interpretation, or application that is actually
+  taught in that skill's lesson. The learner must not need the external source
+  to answer it; any additional data, definitions, or assumptions must be
+  supplied in the question. Do not use a skill title as the sole basis for
+  inventing questions. Do not assess an unstated prerequisite, outside fact,
+  or detail that the learner was never given a fair chance to learn. Map each
+  question back to the lesson's specific learning outcome and relevant source
+  evidence.
+- Build a useful question pool, not a quota of near-duplicates. A larger pool
+  should cover the important parts of the skill's outcome and vary the
+  reasoning required. Where the source supports them, include understanding
+  and explanation; distinctions between related ideas; interpretation of
+  examples, figures, tables, results, or code; application to a new scenario;
+  assumptions and limitations; misconception diagnosis; and transfer to a
+  related context. Do not force every category into every skill. Weight the
+  pool toward the skill's importance and the source's emphasis.
+- For a target of 20 questions per skill, aim for 20 genuinely distinct,
+  source-grounded questions. Do not stop at the original exercise count if the
+  user explicitly requests expansion: textbook explanations, worked examples,
+  figures, tables, lecture material, and learning objectives can support
+  additional questions. Do not inflate the count through cosmetic rewording,
+  trivial value changes, repeated templates, or questions that test the same
+  fact in the same way. If 20 defensible questions cannot be produced, explain
+  the exact shortfall rather than inventing content.
+- Review question pools against the lesson. A learner who has studied the
+  associated lesson alone should have the information and reasoning needed to
+  answer each question; any additional data or assumptions must be stated in
+  the question. Explanations should teach: state
+  why the correct answer follows, explain important distractors when useful,
+  and show the reasoning or calculation needed. Avoid feedback that merely
+  restates the keyed answer.
+- Choose response formats because they assess the outcome fairly, not to make
+  the bank look varied. Multiple choice is suitable for many distinctions and
+  interpretations, but not automatically for every outcome. Use numeric,
+  ordering, matching, multi-select, true/false, or other documented formats
+  only when they fit the concept and the app can grade them reliably.
+- Calibrate difficulty by reasoning demand, not obscure wording or trivia.
+  Easy questions check foundational understanding; medium questions require
+  interpretation or a familiar application; hard questions require deeper
+  reasoning, transfer, synthesis, or careful diagnosis within the taught
+  scope. Hard must not mean ambiguous, unfair, dependent on outside knowledge,
+  or merely longer.
+- Keep question language as clear as lesson language. State the scenario,
+  assumptions, units, and requested response explicitly. Avoid trick wording,
+  irrelevant story details, hidden assumptions, double negatives, and
+  grammatical clues. Distractors should represent believable errors or
+  misconceptions connected to the taught material.
+- Check for answer leakage across a bank. One question should not reveal the
+  answer to another, and repeated stems should not make the bank predictable.
+  Vary context and reasoning while retaining the same taught concept. Avoid
+  unnecessary dependence between questions.
 - Create at least 5 sound practice questions per skill when the source can
   support them. Aim toward 20 when the user's scope, available evidence, and
   work budget support that quality; 20 is a target, not a reason to delay a
@@ -255,12 +1023,12 @@ study-time totals are not reduced.
   Do not treat the source book's exercises as a limit: when it contains fewer
   than five ready-made questions, write original questions from the mapped
   outcomes, explanations, worked examples, figures, and supported applications
-  to build a useful pool toward 20.   Reuse textbook questions or explanations only when the source's terms or
-  explicit permission allow it; otherwise author new questions and explanations
-  without superficial paraphrase. Do not introduce unsupported facts. If the
-  source cannot support five sound questions even with original, source-grounded prompts, combine
-  the skill with a related outcome or report the coverage gap; never pad with
-  guesses.
+  to build a useful pool toward 20. Reuse relevant textbook questions and
+  explanations faithfully when they serve the requested learning task. Add
+  original questions where requested or useful, grounded in the source. Do not
+  introduce unsupported facts. If the source cannot support five sound
+  questions even with source-grounded prompts, combine the skill with a related
+  outcome or report the coverage gap; never pad with guesses.
 - Treat multiple-choice writing as assessment design, not answer-key formatting.
   Distractors must be plausible, distinct misconceptions grounded in the source;
   never use absurd, irrelevant, or obviously incomplete alternatives. Keep all
@@ -286,10 +1054,9 @@ study-time totals are not reduced.
   (mean of `1 / option_count`). Treat this as a warning check, not proof of
   validity. Batch concrete fixes once, then stop when checks pass; do not keep
   rewriting items for subjective variation.
-- Preserve citations, licensing facts, and source locations when supplied.
-  Record only known details; do not infer editions, licenses, page numbers, or
-  coverage. A citation or in-app acknowledgment is not permission to reproduce
-  material.
+- Preserve source citations and locations when supplied. Record only known
+  details; do not invent editions, page numbers, quotations, or coverage.
+  Keep author/title/edition/section/page attribution where available.
 - Cases are an application method, not a subject area. Map a case only when the
   provided content and target schema contain the necessary information.
 - Choose teaching and assessment from the discipline's actual methods of
@@ -322,9 +1089,22 @@ study-time totals are not reduced.
   are valid so practice does not default to all multiple choice. These formats
   can test interpretation and reasoning when prompts provide enough evidence,
   but they are not equivalent to grading an essay, proof, open-ended analysis,
-  or executable program. Do not claim an unsupported outcome is covered merely
-  because it can be approximated with a selected-response question; report
-  such limitations for the pack.
+  or executable program.
+
+Keep three things distinct in the curriculum and completion report:
+
+- **Learning outcome:** the full capability the learner is expected to develop.
+- **In-app assessment:** the part of that capability Repetorium can fairly and
+  reliably assess using its supported response and grading formats.
+- **Extended practice:** projects, essays, proofs, experiments, presentations,
+  or other work that develops or demonstrates capabilities the app cannot
+  reliably grade.
+
+Do not weaken or redefine a legitimate learning outcome just to fit the
+available question types. Do not claim an outcome is fully assessed when the
+app only checks a narrower component. Describe the in-app assessment boundary
+and identify any extended practice that must be completed or evaluated
+outside Repetorium.
 
 ## Textbook extraction and semester-scale course design
 
@@ -332,8 +1112,10 @@ For a request to make a university-semester course, use the supplied book as the
 source for a teachable course rather than making a chapter index. Unless the
 user specifies a narrower scope:
 
-1. Establish the book's title, edition, authors, stated license, page count, and
-   full table of contents. Work from the actual text, not just its title,
+1. Establish the book's title, edition, authors, page count, and full table of
+   contents when those details are available. Record a stated license if
+   present, but do not make license research or rights confirmation a gate for
+   the user's personal-use task. Work from the actual text, not just its title,
    abstract, contents page, or chapter summaries. For a long PDF, process one
    chapter or a few sections at a time and keep a temporary coverage ledger
    outside the ZIP. Record each section/page range, its learning objectives and
@@ -541,11 +1323,11 @@ message. Never add a prerequisite concept that is not in the source to make the
 graph appear complete.
 
 Bank-backed skills need `params.bank` naming a matching `banks/<name>.yaml`
-file. Author original bank questions from the source's supported concepts and
-mapped outcomes; the source does not need to provide ready-made exercises. Use
-new scenarios and wording, and ground each answer, explanation, and distractor
-in supported material. Do not copy textbook questions or invent facts, correct
-answers, or options that the source cannot support:
+file. Use relevant source questions and exercises when they fit the requested
+assessment. Add original questions from the source's supported concepts and
+mapped outcomes when needed. Ground every answer, explanation, and distractor
+in inspected material. Do not invent facts, correct answers, or options that
+the source cannot support:
 
 ```yaml
 # bank_choice; `explain` is required even when the source textbook has no answer key
@@ -690,10 +1472,9 @@ substitute one type's fields for another's. Every mixed entry also needs
 `exhibits` are supported.
 
 Use a nonempty bank with distinct options/categories. Every bank question must
-include a nonempty `explain`, whether based on an authorized answer key or
-independently derived from source-supported principles and data. Do not copy
-protected solution prose without permission. The source need not provide an
-answer key: independently solve and verify each original question, show the
+include a nonempty `explain`, whether supported by the source's answer key or
+independently derived from source-supported principles and data. The source
+need not provide an answer key: solve and verify each question, show the
 key reasoning (including assumptions, units, intermediate steps, and checks
 where relevant), and cite the supporting source. Do not present an inferred
 answer as source fact. If the inspected source cannot establish one defensible
@@ -798,7 +1579,7 @@ Before packaging, check that:
    each difficulty level. Reject `short_answer` and `fill_blank` entries;
    they are not supported response types. Convert an outcome to a supported
    format only when that format assesses it fairly, or report the grading
-   limitation. Check for at least five sound questions per concept when
+   limitation. Check for at least five sound questions per skill when
    supported; work toward 20 where feasible and report shortfalls without
    padding.
 3. For every `lessons/*.yaml` guide, check the exact field types above: two
@@ -818,17 +1599,24 @@ Before packaging, check that:
    the intended Easy, Medium, and Hard levels. There is no required prebuilt
    exam or assessment skill list; learners select their test skills in the app.
 5. The manifest and skill citations contain only source facts provided or
-   verified by the user, with no invented licensing or coverage claims.
+   verified from the supplied materials, with no invented bibliographic,
+   licensing, or coverage claims. Do not add legal clearance requirements to
+   the user's personal-use workflow.
 6. Text is valid UTF-8 and has no replacement characters (`�`); manifest,
    skill IDs, and bank references agree exactly.
 7. The ZIP opens successfully and has the required root-level layout.
 8. For a semester-scale request, the coverage ledger accounts for each
    in-scope section and major objective; chapter-sized skills have been split
    where the source teaches distinct outcomes; each lesson uses discipline-
-   appropriate pedagogy, is calibrated to its intended audience, and teaches
-   the mapped outcome rather than following a generic template. Report
-   source-limited shortfalls rather than padding or merging unrelated skills.
-   Question counts meet their targets or are reported as explicit shortfalls.
+   appropriate pedagogy, clear learner-appropriate teaching language, coherent
+   explanations, visible reasoning steps, and examples that scaffold the
+   intended outcome rather than following a generic template. Check that
+   question pools assess what the corresponding lessons actually teach and
+   that their explanations provide useful feedback. Report source-limited
+   shortfalls rather than padding or merging unrelated skills. Question counts
+   meet their targets or are reported as explicit shortfalls. Perform one
+   learner-facing language review for clarity, precision, terminology,
+   transitions, and missing reasoning steps.
    Compare the actual scope with the planned weekly modules and do not claim
    course equivalence.
 9. `INFO.md` exists at the ZIP root, matches the manifest version, and
@@ -836,13 +1624,14 @@ Before packaging, check that:
    contents, dates, lesson count, authored quiz counts by type, and generator
    skills. WIP packs list what is done, yet to implement, and needing attention.
 
-Apply the relevant checks above once as a final pass. If the Repetorium project
-is available, extract the final ZIP to a fresh staging directory and run
-`validate_library` there once; it must load the graph and generate a valid
-exercise and answer for every skill at difficulties 1, 2, and 3. If validation
-fails, batch the reported fixes and rerun once. If the same failures remain,
-stop and deliver as WIP with the exact errors instead of repeating the loop.
-Do not deliver a pack that fails an available app validator as complete.
+Apply the relevant static checks above before invoking the app validator.
+Resolve every known issue first. If the Repetorium project is available,
+extract the final ZIP to a fresh staging directory and run `validate_library`
+as the final acceptance check; it must load the graph and generate a valid
+exercise and answer for every skill at difficulties 1, 2, and 3. If the
+validator finds new issues, batch the reported fixes, repeat the static
+preflight, and rerun app validation to verify the repair. Do not deliver a
+pack that fails an available app validator as complete.
 
 If the project is not available (as is usual in an LLM interface), perform one
 manual pass over the relevant requirements, parse YAML with available tools,
