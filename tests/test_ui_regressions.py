@@ -430,10 +430,10 @@ def test_learning_plan_columns_stay_aligned(ui, qtbot):
     info["learningPlan"] = [
         {"id": "one", "title": "Compare business structures",
          "learningPack": "Corporate Finance Pack",
-         "available": True},
+         "available": True, "day": "Monday"},
         {"id": "two", "title": "Interpret cash-flow ratios",
          "learningPack": "Financial Analysis Pack",
-         "available": False},
+         "available": False, "day": "Tuesday"},
     ]
     dashboard.setProperty("info", info)
     qtbot.wait(30)
@@ -446,11 +446,13 @@ def test_learning_plan_columns_stay_aligned(ui, qtbot):
     items_by_name = {item.objectName(): item for item in items if item.objectName()}
     title_header = _named(panel, "learningPlanColumnTitle")
     pack_header = _named(panel, "learningPlanColumnPack")
+    days_header = _named(panel, "learningPlanColumnDays")
     title_positions = [
         items_by_name[f"learningPlanHeadingTitle{index}"].mapToItem(panel, 0, 0).x()
         for index in range(2)
     ]
     pack_cells = [items_by_name[f"learningPlanHeadingMeta{index}"] for index in range(2)]
+    days_cells = [items_by_name[f"learningPlanHeadingDays{index}"] for index in range(2)]
     pack_positions = [cell.mapToItem(panel, 0, 0).x() for cell in pack_cells]
 
     assert title_header.mapToItem(panel, 0, 0).x() == pytest.approx(title_positions[0])
@@ -458,9 +460,14 @@ def test_learning_plan_columns_stay_aligned(ui, qtbot):
     assert pack_header.property("text") == "Learning Pack"
     assert pack_header.mapToItem(panel, 0, 0).x() == pytest.approx(pack_positions[0])
     assert pack_positions[1] == pytest.approx(pack_positions[0])
+    days_positions = [cell.mapToItem(panel, 0, 0).x() for cell in days_cells]
+    assert days_header.property("text") == "Days"
+    assert days_header.mapToItem(panel, 0, 0).x() == pytest.approx(days_positions[0])
+    assert days_positions[1] == pytest.approx(days_positions[0])
     assert pack_cells[0].width() == pytest.approx(pack_cells[1].width())
     assert pack_cells[0].property("text") == "Corporate Finance Pack"
     assert pack_cells[1].property("text") == "Financial Analysis Pack"
+    assert [cell.property("text") for cell in days_cells] == ["Monday", "Tuesday"]
     assert items_by_name["learningPlanHeadingLock0"].isVisible() is False
     assert items_by_name["learningPlanHeadingLock1"].isVisible() is True
     assert messages == []

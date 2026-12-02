@@ -34,6 +34,7 @@ ScrollView {
     readonly property var planRows: (info.learningPlan || []).map((entry, index) => ({
         lead: String(index + 1), title: entry.title,
         meta: entry.learningPack || "Personal Library", locked: !entry.available,
+        days: entry.day || "",
         metaColor: brandPalette.mutedForeground
     }))
     readonly property var reviewRows: (info.criticalReviews || []).map(entry => ({
@@ -81,11 +82,15 @@ ScrollView {
         readonly property bool showMeta: width >= 380
         readonly property real metaColumnWidth: Math.min(200, Math.max(120, width * 0.33))
         property bool showColumnHeaders: false
+        property bool showDaysColumn: false
         property string leadingColumnLabel: "No."
         property string titleColumnLabel: "Lesson"
         property string metaColumnLabel: "Learning Pack"
+        property string daysColumnLabel: "Days"
         property string titleColumnObjectName: "learningPlanColumnTitle"
         property string metaColumnObjectName: "learningPlanColumnPack"
+        property string daysColumnObjectName: "learningPlanColumnDays"
+        readonly property real daysColumnWidth: 82
 
         width: root.panelWidth
         padding: 18
@@ -180,6 +185,16 @@ ScrollView {
                     horizontalAlignment: Text.AlignLeft
                     Layout.preferredWidth: panel.metaColumnWidth
                 }
+                Label {
+                    objectName: panel.daysColumnObjectName
+                    visible: panel.showDaysColumn
+                    text: panel.daysColumnLabel
+                    color: root.brandPalette.mutedForeground
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignLeft
+                    Layout.preferredWidth: panel.daysColumnWidth
+                }
             }
 
             Repeater {
@@ -266,6 +281,16 @@ ScrollView {
                             horizontalAlignment: Text.AlignLeft
                             Layout.preferredWidth: panel.metaColumnWidth
                             Layout.maximumWidth: panel.metaColumnWidth
+                        }
+                        Label {
+                            objectName: panel.headingObjectName + "Days" + index
+                            visible: panel.showDaysColumn
+                            text: modelData.days || ""
+                            color: root.brandPalette.mutedForeground
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                            Layout.preferredWidth: panel.daysColumnWidth
+                            Layout.maximumWidth: panel.daysColumnWidth
                         }
                     }
                 }
@@ -443,6 +468,7 @@ ScrollView {
                 badgeColor: root.brandPalette.teal
                 showColumnHeaders: true
                 rows: root.planRows
+                showDaysColumn: true
                 emptyText: root.info.total
                            ? "All available lessons are complete. New lessons appear as your library grows."
                            : "Your plan will appear once learning material is added."

@@ -14,6 +14,10 @@ from repetorium.cases.coach import CaseCoach
 from repetorium.content import ContentError, read_manifest
 from repetorium.core.db import transaction
 from repetorium.engine.learning_settings import ADAPTIVE_PRESETS, ADAPTIVE_SETTING_DEFAULTS
+from repetorium.engine.pack_schedule import (
+    limit_pack_weekday_schedule,
+    validate_pack_weekday_schedule,
+)
 from repetorium.engine.tutor import Tutor
 from repetorium.generators.base import describe_response
 from repetorium.library import load_library
@@ -469,6 +473,11 @@ class Backend(QObject):
             if pack["id"] in weekly_goals:
                 del weekly_goals[pack["id"]]
                 self.tutor.store.set("setting.content_pack_weekly_goals", weekly_goals)
+            weekday_schedule = validate_pack_weekday_schedule(
+                self.tutor.store.get("setting.content_pack_weekday_schedule", {})
+            )
+            weekday_schedule.pop(pack["id"], None)
+            self.tutor.store.set("setting.content_pack_weekday_schedule", weekday_schedule)
             remaining = list_packs()
             if not remaining:
                 result = self.configureContentPacks("none", "")
@@ -519,6 +528,11 @@ class Backend(QObject):
             previous_goals = self.tutor.store.get("setting.content_pack_weekly_goals", {})
             goals = allocate_pack_weekly_goals(total_goal, selected_ids, previous_goals)
             saved_goals = {**previous_goals, **goals}
+            weekday_schedule = limit_pack_weekday_schedule(
+                self.tutor.store.get("setting.content_pack_weekday_schedule", {}),
+                saved_goals,
+                selected_ids,
+            )
             mode = "single" if len(selected_ids) == 1 else "mixed"
             pack_id = selected_ids[0] if selected_ids else ""
             graph = load_selected_library(self.tutor.store, selected_ids=selected_ids)
@@ -531,6 +545,7 @@ class Backend(QObject):
                     "setting.content_pack_mode": "none" if not selected_ids else mode,
                     "setting.content_pack_id": pack_id,
                     "setting.content_pack_weekly_goals": saved_goals,
+                    "setting.content_pack_weekday_schedule": weekday_schedule,
                 })
         except (ContentError, OSError, sqlite3.Error, ValueError, RuntimeError) as error:
             return self._error(error)
@@ -558,19 +573,64 @@ class Backend(QObject):
             pack_id,
             goal,
         )
+        saved_goals = {**previous_goals, **goals}
+        weekday_schedule = limit_pack_weekday_schedule(
+            self.tutor.store.get("setting.content_pack_weekday_schedule", {}),
+            saved_goals,
+            state["selectedPackIds"],
+        )
         self.tutor.store.set_many({
-            "setting.content_pack_weekly_goals": {**previous_goals, **goals},
+            "setting.content_pack_weekly_goals": saved_goals,
+            "setting.content_pack_weekday_schedule": weekday_schedule,
         })
         self.progressChanged.emit()
         return {"ok": True, "goals": goals}
+
+    @Slot(str, "QVariantList", result="QVariantMap")
+    @report_errors()
+    def setPackPracticeDays(self, pack_id: str, days: list) -> dict:
+        state = content_pack_state(self.tutor.store)
+        pack = next(
+            (entry for entry in state["packs"] if entry["id"] == pack_id),
+            None,
+        )
+        if pack is None or pack_id not in state["selectedPackIds"]:
+            raise ContentError("Choose a selected learning pack to set its practice days.")
+        days = validate_pack_weekday_schedule({pack_id: days})[pack_id]
+        day_limit = min(pack["weeklyGoal"], 7)
+        if len(days) > day_limit:
+            day_word = "day" if day_limit == 1 else "days"
+            raise ContentError(
+                f"Choose no more than {day_limit} {day_word} for this pack's lessons-per-week goal."
+            )
+        weekly_goals = {
+            entry["id"]: entry["weeklyGoal"]
+            for entry in state["packs"] if entry["selected"]
+        }
+        schedule = limit_pack_weekday_schedule(
+            self.tutor.store.get("setting.content_pack_weekday_schedule", {}),
+            weekly_goals,
+            state["selectedPackIds"],
+        )
+        schedule[pack_id] = days
+        self.tutor.store.set("setting.content_pack_weekday_schedule", schedule)
+        self.progressChanged.emit()
+        return {"ok": True, "practiceDays": schedule[pack_id]}
 
     def _setWeeklyLessonGoal(self, goal: int) -> None:
         state = content_pack_state(self.tutor.store)
         previous_goals = self.tutor.store.get("setting.content_pack_weekly_goals", {})
         goals = allocate_pack_weekly_goals(goal, state["selectedPackIds"], previous_goals)
+        saved_goals = {**previous_goals, **goals}
+        weekday_schedule = limit_pack_weekday_schedule(
+            self.tutor.store.get("setting.content_pack_weekday_schedule", {}),
+            saved_goals,
+            state["selectedPackIds"],
+        )
         self.tutor.store.set_many({
             "setting.lessons_per_week_goal": goal,
-            "setting.content_pack_weekly_goals": {**previous_goals, **goals},
+            "setting.content_pack_weekly_goals": saved_goals,
+            "setting.content_pack_weekday_schedule": weekday_schedule,
         })
 
     @Slot(str, result="QVariantMap")

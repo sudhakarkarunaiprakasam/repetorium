@@ -694,10 +694,29 @@ def test_backend_selects_a_subset_and_keeps_pack_goals_within_total(
     ] == 0
 
     assert backend.setPackWeeklyGoal("extra-practice", 2)["ok"]
+    assert backend.setPackPracticeDays("extra-practice", [0, 2])["ok"]
+    assert backend.setPackPracticeDays("extra-practice", [0, 2, 4])["error"]
     state = content_pack_state(backend.tutor.store)
     assert {
         pack["id"]: pack["weeklyGoal"] for pack in state["packs"] if pack["selected"]
     } == {built_in: 3, "extra-practice": 2}
+    assert next(
+        pack["practiceDays"] for pack in state["packs"]
+        if pack["id"] == "extra-practice"
+    ) == [0, 2]
+    assert backend.setPackPracticeDays("extra-practice", [0, 7])["error"]
+    assert backend.setPackWeeklyGoal("extra-practice", 1)["ok"]
+    state = content_pack_state(backend.tutor.store)
+    assert next(
+        pack["practiceDays"] for pack in state["packs"]
+        if pack["id"] == "extra-practice"
+    ) == [0]
+    assert backend.setPackPracticeDays("extra-practice", [0, 2])["error"]
+    assert backend.setPackWeeklyGoal("extra-practice", 2)["ok"]
+    assert next(
+        pack["practiceDays"] for pack in content_pack_state(backend.tutor.store)["packs"]
+        if pack["id"] == "extra-practice"
+    ) == [0]
     backend.setSetting("lessons_per_week_goal", 8)
     state = content_pack_state(backend.tutor.store)
     assert sum(pack["weeklyGoal"] for pack in state["packs"] if pack["selected"]) == 8

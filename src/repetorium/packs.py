@@ -19,6 +19,7 @@ import yaml
 from repetorium.content import ContentError, identifier, read_manifest, validate_library
 from repetorium.core.db import transaction
 from repetorium.engine.graph import KnowledgeGraph
+from repetorium.engine.pack_schedule import validate_pack_weekday_schedule
 from repetorium.engine.store import IMPORTED_PROGRESS_REASON, SkillState
 from repetorium.paths import CONTENT_DIR, data_dir
 from repetorium.yaml_io import safe_dump, safe_load
@@ -1169,9 +1170,16 @@ def content_pack_state(
     ):
         raise ContentError("Saved learning-pack weekly goals are invalid.")
     goals = allocate_pack_weekly_goals(total, chosen_ids, saved_goals)
+    saved_schedule = validate_pack_weekday_schedule(
+        store.get("setting.content_pack_weekday_schedule", {})
+    )
     for pack in packs:
         pack["selected"] = pack["id"] in chosen_ids
         pack["weeklyGoal"] = goals.get(pack["id"], 0)
+        day_limit = min(pack["weeklyGoal"], 7)
+        pack["practiceDays"] = saved_schedule.get(
+            pack["id"], list(range(day_limit))
+        )[:day_limit]
     selected_mode = "single" if len(chosen_ids) == 1 else "mixed"
     primary_id = chosen_ids[0]
     active = (

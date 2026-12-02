@@ -13,6 +13,7 @@ from functools import wraps
 from repetorium.core.db import transaction
 from repetorium.engine.graph import KnowledgeGraph
 from repetorium.engine.learning_settings import ADAPTIVE_SETTING_DEFAULTS, AdaptiveSettings
+from repetorium.engine.pack_schedule import validate_pack_weekday_schedule
 from repetorium.engine.scheduler import DAY, Scheduler
 from repetorium.engine.store import SkillState, Store
 from repetorium.generators import Item, check, generate
@@ -23,6 +24,9 @@ LESSON_MAX_ERRORS = 4
 REVIEW_XP = 3
 QUIZ_EVERY = ADAPTIVE_SETTING_DEFAULTS["mixed_quiz_every"]
 QUIZ_SIZE = ADAPTIVE_SETTING_DEFAULTS["mixed_quiz_size"]
+WEEKDAY_NAMES = (
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+)
 DIAGNOSTIC_MAX = 15
 DIAGNOSTIC_BITSET_MIN = 128
 DIAGNOSTIC_BITSET_MAX = 8192
@@ -163,9 +167,30 @@ class Tutor:
             return True
         return goals.get(pack_id, 1) > 0
 
+    def _pack_lesson_enabled(self, skill_id: str, weekday: int | None = None) -> bool:
+        if not self._pack_practice_enabled(skill_id):
+            return False
+        pack_id = self.graph.skill_pack_ids.get(skill_id)
+        if not pack_id:
+            return True
+        schedule = validate_pack_weekday_schedule(
+            self.store.get("setting.content_pack_weekday_schedule", {})
+        )
+        days = schedule.get(pack_id)
+        goals = self.store.get("setting.content_pack_weekly_goals", {})
+        goal = goals.get(pack_id, 1) if isinstance(goals, dict) else 1
+        if isinstance(goal, bool) or not isinstance(goal, int) or not 0 <= goal <= 50:
+            raise ValueError("Saved learning-pack weekly goals are invalid.")
+        day_limit = min(goal, 7)
+        days = days[:day_limit] if days is not None else list(range(day_limit))
+        current_weekday = (
+            datetime.fromtimestamp(self.clock()).weekday() if weekday is None else weekday
+        )
+        return current_weekday in days
+
     def frontier(self) -> list[str]:
         return [s for s in self.graph.topological_order
-                if self.is_available(s) and self._pack_practice_enabled(s)]
+                if self.is_available(s) and self._pack_lesson_enabled(s)]
 
     def mastered(self) -> list[str]:
         return [s for s, st in self.states.items() if st.mastered]
@@ -205,7 +230,7 @@ class Tutor:
             title = self.graph.skills[sid].title
             if self.states[sid].mastered:
                 task = Task("review", [sid], f"Refresher: {title}")
-            elif self.is_available(sid):
+            elif self.is_available(sid) and self._pack_lesson_enabled(sid):
                 task = Task("lesson", [sid], f"Lesson: {title}")
             else:
                 pending.append(sid)
@@ -312,7 +337,12 @@ class Tutor:
         ))
         return Task("lesson", [best], f"Lesson: {self.graph.skills[best].title}")
 
-    def _ordered_learning_plan(self, limit: int = 7) -> list[str]:
+    def _ordered_learning_plan(
+        self, limit: int = 7, now: float | None = None,
+    ) -> list[tuple[str, str]]:
+        today_weekday = datetime.fromtimestamp(
+            self.clock() if now is None else now
+        ).weekday()
         pack_ids = list(dict.fromkeys(
             pack_id for pack_id in self.graph.skill_pack_ids.values()
             if isinstance(pack_id, str) and pack_id
@@ -340,6 +370,7 @@ class Tutor:
             if not isinstance(saved_goals, dict):
                 raise ValueError("Saved learning-pack weekly goals are invalid.")
             weights = []
+            goals_by_pack = {}
             for pack_id in pack_ids:
                 goal = saved_goals.get(pack_id, 1)
                 if (
@@ -348,6 +379,7 @@ class Tutor:
                 ):
                     raise ValueError("Saved learning-pack weekly goals are invalid.")
                 weights.append(goal)
+                goals_by_pack[pack_id] = goal
 
             def weighted_slots(count: int) -> list[str]:
                 slot_weights = weights if sum(weights) else [1] * len(pack_ids)
@@ -375,47 +407,91 @@ class Tutor:
                     + weighted_slots(plan_limit - lesson_goal)
                 )
 
-        plan = []
+        saved_schedule = validate_pack_weekday_schedule(
+            self.store.get("setting.content_pack_weekday_schedule", {})
+        )
+        day_slots: dict[int, list[tuple[int, str]]] = {
+            offset: [] for offset in range(7)
+        }
+        pack_day_counts: dict[str, dict[int, int]] = {}
+        for slot_index, pack_id in enumerate(pack_slots):
+            day_limit = min(goals_by_pack.get(pack_id, 1), 7)
+            assigned_days = saved_schedule.get(
+                pack_id, list(range(day_limit))
+            )[:day_limit]
+            offsets = [
+                offset for offset in range(7)
+                if (today_weekday + offset) % 7 in assigned_days
+            ]
+            if not offsets:
+                continue
+            counts = pack_day_counts.setdefault(pack_id, {})
+            offset = min(offsets, key=lambda day: (counts.get(day, 0), day))
+            counts[offset] = counts.get(offset, 0) + 1
+            day_slots[offset].append((slot_index, pack_id))
+
+        plan: list[tuple[str, int]] = []
         planned = set(self.mastered())
 
-        def remaining_frontier() -> list[str]:
+        def remaining_frontier(day_offset: int) -> list[str]:
+            weekday = (today_weekday + day_offset) % 7
             return [
                 skill_id for skill_id in self.graph.topological_order
                 if skill_id not in planned
-                and self._pack_practice_enabled(skill_id)
+                and self._pack_lesson_enabled(skill_id, weekday)
                 and all(prerequisite in planned
                         for prerequisite in self.graph.skills[skill_id].prereqs)
             ]
 
-        # Keep the first plan entry identical to the lesson Learn would start
-        # now. Pack goals shape the rest of the preview, not this first pick.
+        # Keep the first plan entry identical to the lesson Learn would start now.
         first_task = self._lesson_task(self.frontier())
         if first_task is not None:
             first_skill = first_task.skill_ids[0]
-            plan.append(first_skill)
+            plan.append((first_skill, 0))
             planned.add(first_skill)
+            first_pack = self.graph.skill_pack_ids.get(first_skill)
+            for day_offset in range(7):
+                slot_index = next(
+                    (
+                        index for index, (_, pack_id) in enumerate(day_slots[day_offset])
+                        if pack_id == first_pack
+                    ),
+                    None,
+                )
+                if slot_index is not None:
+                    day_slots[day_offset].pop(slot_index)
+                    break
 
-        for pack_id in pack_slots:
-            if len(plan) >= plan_limit:
-                break
-            frontier = [
-                skill_id for skill_id in remaining_frontier()
-                if self.graph.skill_pack_ids.get(skill_id) == pack_id
-            ]
-            task = self._lesson_task(frontier)
-            if task is not None:
-                skill_id = task.skill_ids[0]
-                plan.append(skill_id)
-                planned.add(skill_id)
+        for day_offset in range(7):
+            for _, pack_id in sorted(day_slots[day_offset]):
+                if len(plan) >= plan_limit:
+                    break
+                frontier = [
+                    skill_id for skill_id in remaining_frontier(day_offset)
+                    if self.graph.skill_pack_ids.get(skill_id) == pack_id
+                ]
+                task = self._lesson_task(frontier)
+                if task is not None:
+                    skill_id = task.skill_ids[0]
+                    plan.append((skill_id, day_offset))
+                    planned.add(skill_id)
 
         while len(plan) < plan_limit:
-            task = self._lesson_task(remaining_frontier())
-            if task is None:
+            next_entry = None
+            for day_offset in range(7):
+                task = self._lesson_task(remaining_frontier(day_offset))
+                if task is not None:
+                    next_entry = (task.skill_ids[0], day_offset)
+                    break
+            if next_entry is None:
                 break
-            skill_id = task.skill_ids[0]
-            plan.append(skill_id)
+            skill_id, day_offset = next_entry
+            plan.append(next_entry)
             planned.add(skill_id)
-        return plan
+        return [
+            (skill_id, WEEKDAY_NAMES[(today_weekday + day_offset) % 7])
+            for skill_id, day_offset in plan
+        ]
 
     def start_diagnostic(self) -> Task:
         self.item = None
@@ -813,7 +889,7 @@ class Tutor:
             key=lambda skill_id: self.states[skill_id].due or 0,
         )
         review_rows = (critical_reviews + upcoming_reviews)[:7]
-        learning_plan = self._ordered_learning_plan()
+        learning_plan = self._ordered_learning_plan(now=now)
         available_lessons = set(self.frontier())
         categories = {category: {"key": category, "title": self.graph.category_title(category),
                                  "mastered": 0, "total": 0}
@@ -836,8 +912,12 @@ class Tutor:
                  "learningPack": self.graph.skill_pack_names.get(
                      skill_id, "Personal Library"
                  ),
-                 "available": skill_id in available_lessons}
-                for skill_id in learning_plan
+                 "day": day,
+                 "available": (
+                     self.is_available(skill_id)
+                     and self._pack_practice_enabled(skill_id)
+                 )}
+                for skill_id, day in learning_plan
             ],
             "criticalReviews": [
                 {"id": skill_id, "title": self.graph.skills[skill_id].title,

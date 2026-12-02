@@ -1,4 +1,5 @@
 from collections import Counter
+from datetime import datetime
 
 import pytest
 from conftest import correct_response, wrong_response
@@ -48,6 +49,44 @@ def test_first_task_is_a_root_lesson(conn, graph, clock):
     task = tutor.select_task()
     assert task.kind == "lesson"
     assert graph.skills[task.skill_ids[0]].prereqs == []
+
+
+def test_weekday_schedule_limits_lessons_but_not_due_reviews(conn, clock):
+    clock.t = datetime(2026, 12, 7, 12).timestamp()
+    tutor = _tutor_with_pack_goals(
+        conn, clock, {"finance": 3, "biology": 2}, 5,
+    )
+    tutor.store.set("setting.content_pack_weekday_schedule", {
+        "finance": [1], "biology": [0],
+    })
+
+    assert {
+        tutor.graph.skill_pack_ids[skill_id] for skill_id in tutor.frontier()
+    } == {"biology"}
+    lesson = tutor.select_task("lesson")
+    assert tutor.graph.skill_pack_ids[lesson.skill_ids[0]] == "biology"
+    learning_plan = tutor.dashboard()["learningPlan"]
+    assert learning_plan[0]["id"] == lesson.skill_ids[0]
+    assert learning_plan[0]["day"] == "Monday"
+    assert all(
+        row["day"] == "Monday" if row["learningPack"] == "biology"
+        else row["day"] == "Tuesday"
+        for row in learning_plan
+    )
+
+    finance_skill = next(
+        skill_id for skill_id, pack_id in tutor.graph.skill_pack_ids.items()
+        if pack_id == "finance"
+    )
+    tutor.states[finance_skill].status = "mastered"
+    tutor.states[finance_skill].due = clock() - 1
+    review = tutor.select_task("review")
+    assert review.kind == "review"
+    assert review.skill_ids == [finance_skill]
+
+    clock.advance(DAY)
+    next_lesson = tutor.select_task("lesson")
+    assert tutor.graph.skill_pack_ids[next_lesson.skill_ids[0]] == "finance"
 
 
 def test_adaptive_mastery_streak_persists_and_changes_completion(conn, graph, clock):
@@ -512,7 +551,7 @@ def test_dashboard_learning_plan_covers_every_pack_when_goal_exceeds_seven(
     shown_packs = {tutor.graph.skill_pack_ids[lesson["id"]] for lesson in plan}
 
     assert len(plan) == 7
-    assert shown_packs == set(goals)
+    assert shown_packs == {pack_id for pack_id, goal in goals.items() if goal > 0}
 
 
 def test_correct_but_guessed_quiz_answer_schedules_review(conn, graph, clock):

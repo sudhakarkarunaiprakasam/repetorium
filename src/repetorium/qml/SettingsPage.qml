@@ -7,6 +7,7 @@ ScrollView {
     id: root
     property bool active: false
     property var packState: backend.contentPackState()
+    property var packPracticeDays: ({})
     property string packMessage: ""
     property string adaptiveMessage: ""
     property int weeklyLessonGoal: Number(backend.getSetting("lessons_per_week_goal", 5))
@@ -18,6 +19,15 @@ ScrollView {
     property int mixedQuizSize: Number(backend.getSetting("mixed_quiz_size", 5))
     readonly property var brandPalette: Theme.palette
     readonly property var reviewGrowthFactors: [1.5, 1.75, 2, 2.25, 2.5, 2.75, 3]
+    readonly property var weekdayLabels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    readonly property var weekdayNames: [
+        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
+    ]
+    readonly property int packDaysColumnWidth: 120
+    readonly property int packGoalColumnWidth: 120
+    readonly property int packNameColumnWidth: Math.max(
+        80, root.contentWidth - 64 - root.packDaysColumnWidth - root.packGoalColumnWidth - 16
+    )
     signal themeChosen(string theme)
     contentWidth: availableWidth
 
@@ -42,6 +52,10 @@ ScrollView {
     function refreshContentPackState() {
         weeklyLessonGoal = Number(backend.getSetting("lessons_per_week_goal", 5))
         packState = backend.contentPackState()
+        const updatedDays = {}
+        for (const pack of packState.packs || [])
+            updatedDays[pack.id] = pack.practiceDays
+        packPracticeDays = updatedDays
     }
 
     function refreshAdaptiveSettings() {
@@ -75,6 +89,37 @@ ScrollView {
         const result = backend.setPackWeeklyGoal(packId, goal)
         root.refreshContentPackState()
         root.packMessage = result.error || ""
+    }
+
+    function changePackPracticeDay(packId, day, enabled) {
+        const currentDays = root.packPracticeDays[packId]
+        if (!currentDays)
+            return
+        const days = currentDays.slice()
+        const index = days.indexOf(day)
+        if (enabled && index === -1)
+            days.push(day)
+        else if (!enabled && index !== -1)
+            days.splice(index, 1)
+        const result = backend.setPackPracticeDays(packId, days)
+        if (!result.error) {
+            const updatedDays = Object.assign({}, root.packPracticeDays)
+            updatedDays[packId] = result.practiceDays
+            root.packPracticeDays = updatedDays
+        }
+        root.packMessage = result.error || ""
+    }
+
+    function practiceDaysSummary(days) {
+        if (days.length === 0)
+            return "No days"
+        if (days.length === 7)
+            return "Every day"
+        if (days.length > 3) {
+            return root.weekdayLabels[days[0]] + ", " + root.weekdayLabels[days[1]]
+                + " +" + (days.length - 2)
+        }
+        return days.map(day => root.weekdayLabels[day]).join(", ")
     }
 
     function applyAdaptivePreset(name) {
@@ -353,16 +398,61 @@ ScrollView {
             Layout.rightMargin: 32
             spacing: 8
             Label {
-                text: "Practice learning packs"
+                text: "Learning Scheduler"
                 font.weight: Font.DemiBold
+            }
+            GridLayout {
+                visible: (root.packState.packs || []).length > 0
+                Layout.fillWidth: true
+                columns: 3
+                columnSpacing: 8
+                Label {
+                    objectName: "contentPackHeading"
+                    text: "Learning pack"
+                    color: root.brandPalette.mutedForeground
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    Layout.preferredWidth: root.packNameColumnWidth
+                    Layout.maximumWidth: root.packNameColumnWidth
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                }
+                Label {
+                    objectName: "contentPackDaysHeading"
+                    text: "New lesson days"
+                    color: root.brandPalette.mutedForeground
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    Layout.column: 2
+                    Layout.row: 0
+                    Layout.preferredWidth: root.packDaysColumnWidth
+                }
+                Label {
+                    objectName: "contentPackWeeklyGoalHeading"
+                    text: "Lessons/Week"
+                    color: root.brandPalette.mutedForeground
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    Layout.column: 1
+                    Layout.row: 0
+                    Layout.preferredWidth: root.packGoalColumnWidth
+                }
             }
             Repeater {
                 objectName: "contentPackRepeater"
                 model: root.packState.packs || []
-                delegate: RowLayout {
+                delegate: GridLayout {
                     required property var modelData
+                    property string packId: modelData.id
+                    property string packName: modelData.name
+                    property int packWeeklyGoal: modelData.weeklyGoal
+                    property var practiceDays: root.packPracticeDays[packId]
+                        || modelData.practiceDays || [0, 1, 2, 3, 4, 5, 6]
+                    property bool practiceDaysPopupVisible: practiceDaysPopup.visible
                     objectName: "contentPackRow_" + modelData.id
                     Layout.fillWidth: true
+                    columns: 3
+                    columnSpacing: 8
                     CheckBox {
                         id: packCheckBox
                         objectName: "contentPackSelection_" + modelData.id
@@ -370,26 +460,104 @@ ScrollView {
                         checked: root.packState.selectedPackIds.indexOf(modelData.id) !== -1
                         onToggled: root.changePackSelection(modelData.id, checked)
                         Accessible.name: "Practice " + modelData.name
+                        Layout.column: 0
+                        Layout.row: 0
+                        Layout.preferredWidth: root.packNameColumnWidth
+                        Layout.maximumWidth: root.packNameColumnWidth
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        contentItem: Label {
+                            leftPadding: packCheckBox.indicator.width + packCheckBox.spacing
+                            text: packCheckBox.text
+                            font: packCheckBox.font
+                            color: root.brandPalette.foreground
+                            elide: Text.ElideRight
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
-                    Item { Layout.fillWidth: true }
-                    Label {
+                    Button {
+                        id: practiceDaysButton
+                        objectName: "contentPackPracticeDaysButton_" + packId
                         visible: packCheckBox.checked
-                        text: "Weekly goal"
+                        Layout.column: 2
+                        Layout.row: 0
+                        Layout.preferredWidth: root.packDaysColumnWidth
+                        text: root.practiceDaysSummary(practiceDays)
+                        onClicked: practiceDaysPopup.open()
+                        Accessible.name: "Select new lesson days for " + packName
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Choose up to " + Math.min(packWeeklyGoal, 7) +
+                            (Math.min(packWeeklyGoal, 7) === 1 ? " day" : " days") +
+                            " for new lessons"
+                        contentItem: RowLayout {
+                            Label {
+                                text: practiceDaysButton.text
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Label { text: "▾" }
+                        }
+                    }
+                    Item {
+                        visible: !packCheckBox.checked
+                        Layout.column: 2
+                        Layout.row: 0
+                        Layout.preferredWidth: root.packDaysColumnWidth
+                    }
+                    Popup {
+                        id: practiceDaysPopup
+                        objectName: "contentPackPracticeDaysPopup_" + packId
+                        parent: practiceDaysButton
+                        y: practiceDaysButton.height
+                        width: 200
+                        padding: 8
+                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                        background: Rectangle {
+                            radius: 8
+                            color: root.brandPalette.surface
+                            border.color: root.brandPalette.rowDivider
+                            border.width: 1
+                        }
+                        contentItem: ColumnLayout {
+                            Repeater {
+                                model: root.weekdayNames
+                                delegate: CheckBox {
+                                    required property int index
+                                    required property var modelData
+                                    objectName: "contentPackPracticeDay_" + packId + "_" + index
+                                    text: modelData
+                                    checked: practiceDays.indexOf(index) !== -1
+                                    enabled: checked
+                                        || practiceDays.length < Math.min(packWeeklyGoal, 7)
+                                    onToggled: root.changePackPracticeDay(
+                                        packId, index, checked
+                                    )
+                                    Accessible.name: modelData + " new lessons for " + packName
+                                }
+                            }
+                        }
                     }
                     SpinBox {
-                        objectName: "contentPackWeeklyGoal_" + modelData.id
                         visible: packCheckBox.checked
-                        enabled: packCheckBox.checked && root.packState.selectedPackIds.length > 1
+                        Layout.column: 1
+                        Layout.row: 0
+                        objectName: "contentPackWeeklyGoal_" + modelData.id
+                        Layout.minimumWidth: 90
+                        Layout.preferredWidth: root.packGoalColumnWidth
+                        Layout.maximumWidth: root.packGoalColumnWidth
+                        enabled: root.packState.selectedPackIds.length > 1
                         from: 0
                         to: root.weeklyLessonGoal
                         editable: true
                         value: modelData.weeklyGoal
                         onValueModified: root.changePackWeeklyGoal(modelData.id, value)
-                        Accessible.name: modelData.name + " weekly lesson goal"
+                        Accessible.name: modelData.name + " lessons per week"
                     }
-                    Label {
-                        visible: packCheckBox.checked
-                        text: "lessons"
+                    Item {
+                        visible: !packCheckBox.checked
+                        Layout.column: 1
+                        Layout.row: 0
+                        Layout.preferredWidth: root.packGoalColumnWidth
                     }
                 }
             }
@@ -397,7 +565,7 @@ ScrollView {
                 objectName: "contentPackModeDescription"
                 text: root.packState.mode === "none"
                     ? "No content packs are installed. Import a pack from Library to begin practicing."
-                    : "Choose one or more installed packs. Selected pack goals add up to your lessons-per-week goal; a goal of 0 pauses lessons and reviews from that pack. Changing packs ends the current session; progress is preserved."
+                    : "Choose one or more installed packs. Selected pack goals add up to your lessons-per-week goal; a goal of 0 pauses lessons and reviews from that pack. Choose up to each pack's Lessons/Week goal days for new lessons; due reviews remain available on any day. Changing packs ends the current session; progress is preserved."
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: root.brandPalette.mutedForeground

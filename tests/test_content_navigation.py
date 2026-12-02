@@ -475,7 +475,95 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
     assert "selected pack goals add up" in \
         _named(page, "contentPackModeDescription").property("text").lower()
 
-    pack_goal_row, pack_goal = pack_control(built_in, "contentPackWeeklyGoal")
+    days_button = next(
+        item for item in _visual_items(page)
+        if item.objectName() == f"contentPackPracticeDaysButton_{built_in}"
+    )
+    assert days_button.property("text") == "Mon, Tue, Wed"
+    _invoke(days_button, "click")
+    qtbot.wait(20)
+    assert pack_row.property("practiceDaysPopupVisible")
+    wednesday = next(
+        item for item in _visual_items(win.contentItem())
+        if item.objectName() == f"contentPackPracticeDay_{built_in}_2"
+    )
+    assert wednesday.property("checked")
+    _invoke(wednesday, "click")
+    qtbot.wait(20)
+    assert pack_row.property("practiceDaysPopupVisible")
+    tuesday = next(
+        item for item in _visual_items(win.contentItem())
+        if item.objectName() == f"contentPackPracticeDay_{built_in}_1"
+    )
+    _invoke(tuesday, "click")
+    qtbot.wait(20)
+    pack_state = backend.contentPackState()
+    assert next(pack for pack in pack_state["packs"] if pack["id"] == built_in)[
+        "practiceDays"
+    ] == [0]
+    assert days_button.property("text") == "Mon"
+
+    _, pack_goal = pack_control(built_in, "contentPackWeeklyGoal")
+    assert days_button.mapToItem(pack_row, 0, 0).y() == pytest.approx(
+        pack_check.mapToItem(pack_row, 0, 0).y()
+    )
+    assert days_button.mapToItem(pack_row, 0, 0).y() == pytest.approx(
+        pack_goal.mapToItem(pack_row, 0, 0).y()
+    )
+    row_controls = [pack_check, pack_goal, days_button]
+    row_bounds = [
+        (item.mapToItem(pack_row, 0, 0).x(), item.width())
+        for item in row_controls
+    ]
+    assert all(
+        x + width <= next_x
+        for (x, width), (next_x, _) in zip(row_bounds, row_bounds[1:], strict=False)
+    )
+    assert row_bounds[-1][0] + row_bounds[-1][1] <= pack_row.width()
+    section = next(
+        item for item in _visual_items(page)
+        if item.objectName() == "contentPackSelectionSection"
+    )
+    headers = {
+        item.objectName(): item
+        for item in _visual_items(section)
+        if item.objectName() in {
+            "contentPackHeading", "contentPackDaysHeading", "contentPackWeeklyGoalHeading",
+        }
+    }
+    assert headers["contentPackHeading"].mapToItem(section, 0, 0).x() == pytest.approx(
+        pack_check.mapToItem(section, 0, 0).x()
+    )
+    assert headers["contentPackWeeklyGoalHeading"].mapToItem(
+        section, 0, 0
+    ).x() == pytest.approx(pack_goal.mapToItem(section, 0, 0).x())
+    assert headers["contentPackDaysHeading"].mapToItem(section, 0, 0).x() == pytest.approx(
+        days_button.mapToItem(section, 0, 0).x()
+    )
+    assert headers["contentPackWeeklyGoalHeading"].property("text") == "Lessons/Week"
+
+    pack_goal.setProperty("value", 1)
+    _invoke(pack_goal, "valueModified")
+    qtbot.wait(20)
+    state = backend.contentPackState()
+    assert next(pack for pack in state["packs"] if pack["id"] == built_in)[
+        "practiceDays"
+    ] == [0]
+    pack_row, pack_goal = pack_control(built_in, "contentPackWeeklyGoal")
+    days_button = next(
+        item for item in _visual_items(page)
+        if item.objectName() == f"contentPackPracticeDaysButton_{built_in}"
+    )
+    _invoke(days_button, "click")
+    qtbot.wait(20)
+    tuesday = next(
+        item for item in _visual_items(win.contentItem())
+        if item.objectName() == f"contentPackPracticeDay_{built_in}_1"
+    )
+    assert not tuesday.property("checked")
+    assert not tuesday.property("enabled")
+
+    _, pack_goal = pack_control(built_in, "contentPackWeeklyGoal")
     pack_goal.setProperty("value", 3)
     _invoke(pack_goal, "valueModified")
     qtbot.wait(20)
