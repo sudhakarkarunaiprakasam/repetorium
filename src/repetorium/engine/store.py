@@ -514,6 +514,15 @@ class Store:
                     break
         return recent
 
+    def lesson_skills_between(self, start: float, end: float) -> list[str]:
+        return [
+            row["skill_id"] for row in self.conn.execute(
+                "SELECT skill_id FROM attempts WHERE task_kind = 'lesson' "
+                "AND ts >= ? AND ts <= ? GROUP BY skill_id ORDER BY MIN(id)",
+                (start, end),
+            )
+        ]
+
     def attempts_for_skill(self, skill_id: str) -> list[sqlite3.Row]:
         return list(self.conn.execute(
             "SELECT seed, difficulty FROM attempts WHERE skill_id = ? ORDER BY id",

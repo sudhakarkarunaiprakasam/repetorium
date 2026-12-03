@@ -410,25 +410,40 @@ class Tutor:
         saved_schedule = validate_pack_weekday_schedule(
             self.store.get("setting.content_pack_weekday_schedule", {})
         )
-        day_slots: dict[int, list[tuple[int, str]]] = {
-            offset: [] for offset in range(7)
-        }
-        pack_day_counts: dict[str, dict[int, int]] = {}
+        day_slots: dict[int, list[tuple[int, str]]] = {}
+        today = datetime.fromtimestamp(self.clock() if now is None else now)
+        day_start = today.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        completed_today: dict[str, int] = {}
+        for skill_id in self.store.lesson_skills_between(day_start, today.timestamp()):
+            pack_id = self.graph.skill_pack_ids.get(skill_id)
+            if pack_id:
+                completed_today[pack_id] = completed_today.get(pack_id, 0) + 1
+
         for slot_index, pack_id in enumerate(pack_slots):
-            day_limit = min(goals_by_pack.get(pack_id, 1), 7)
+            weekly_goal = goals_by_pack.get(pack_id, 1)
+            day_limit = min(weekly_goal, 7)
             assigned_days = saved_schedule.get(
                 pack_id, list(range(day_limit))
             )[:day_limit]
-            offsets = [
-                offset for offset in range(7)
-                if (today_weekday + offset) % 7 in assigned_days
-            ]
-            if not offsets:
+            if not assigned_days:
                 continue
-            counts = pack_day_counts.setdefault(pack_id, {})
-            offset = min(offsets, key=lambda day: (counts.get(day, 0), day))
-            counts[offset] = counts.get(offset, 0) + 1
-            day_slots[offset].append((slot_index, pack_id))
+            daily_base, daily_remainder = divmod(weekly_goal, len(assigned_days))
+            assigned = False
+            for week in range(len(pack_slots) + 1):
+                for day_index, weekday in enumerate(assigned_days):
+                    offset = (weekday - today_weekday) % 7 + week * 7
+                    capacity = daily_base + int(day_index < daily_remainder)
+                    used = completed_today.get(pack_id, 0) if offset == 0 else 0
+                    used += sum(
+                        assigned_pack == pack_id
+                        for _, assigned_pack in day_slots.get(offset, [])
+                    )
+                    if used < capacity:
+                        day_slots.setdefault(offset, []).append((slot_index, pack_id))
+                        assigned = True
+                        break
+                if assigned:
+                    break
 
         plan: list[tuple[str, int]] = []
         planned = set(self.mastered())
@@ -443,26 +458,24 @@ class Tutor:
                         for prerequisite in self.graph.skills[skill_id].prereqs)
             ]
 
-        # Keep the first plan entry identical to the lesson Learn would start now.
         first_task = self._lesson_task(self.frontier())
         if first_task is not None:
             first_skill = first_task.skill_ids[0]
-            plan.append((first_skill, 0))
-            planned.add(first_skill)
             first_pack = self.graph.skill_pack_ids.get(first_skill)
-            for day_offset in range(7):
-                slot_index = next(
-                    (
-                        index for index, (_, pack_id) in enumerate(day_slots[day_offset])
-                        if pack_id == first_pack
-                    ),
-                    None,
-                )
-                if slot_index is not None:
-                    day_slots[day_offset].pop(slot_index)
-                    break
+            today_slots = day_slots.get(0, [])
+            slot_index = next(
+                (
+                    index for index, (_, pack_id) in enumerate(today_slots)
+                    if pack_id == first_pack
+                ),
+                None,
+            )
+            if slot_index is not None:
+                plan.append((first_skill, 0))
+                planned.add(first_skill)
+                today_slots.pop(slot_index)
 
-        for day_offset in range(7):
+        for day_offset in sorted(day_slots):
             for _, pack_id in sorted(day_slots[day_offset]):
                 if len(plan) >= plan_limit:
                     break
@@ -478,7 +491,7 @@ class Tutor:
 
         while len(plan) < plan_limit:
             next_entry = None
-            for day_offset in range(7):
+            for day_offset in range(max(day_slots, default=0) + 1):
                 task = self._lesson_task(remaining_frontier(day_offset))
                 if task is not None:
                     next_entry = (task.skill_ids[0], day_offset)

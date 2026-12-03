@@ -89,6 +89,27 @@ def test_weekday_schedule_limits_lessons_but_not_due_reviews(conn, clock):
     assert tutor.graph.skill_pack_ids[next_lesson.skill_ids[0]] == "finance"
 
 
+def test_learning_plan_advances_after_scheduled_lesson_is_completed(conn, clock):
+    clock.t = datetime(2026, 12, 7, 9).timestamp()
+    tutor = _tutor_with_pack_goals(conn, clock, {"finance": 7}, 7)
+    tutor.store.set("setting.content_pack_weekday_schedule", {
+        "finance": list(range(7)),
+    })
+
+    initial_plan = tutor.dashboard()["learningPlan"]
+    assert initial_plan[0]["day"] == "Monday"
+    completed_skill = initial_plan[0]["id"]
+    tutor.states[completed_skill].status = "mastered"
+    tutor.store.save_states([tutor.states[completed_skill]])
+    tutor.store.log_attempt(
+        clock(), completed_skill, "lesson", 1, 1, "completed", True, 60,
+    )
+
+    updated_plan = tutor.dashboard()["learningPlan"]
+    assert updated_plan[0]["day"] == "Tuesday"
+    assert updated_plan[0]["id"] != completed_skill
+
+
 def test_adaptive_mastery_streak_persists_and_changes_completion(conn, graph, clock):
     tutor = Tutor(conn, graph, clock, seed=1)
     tutor.set_adaptive_setting("mastery_streak", 2)
