@@ -65,6 +65,54 @@ that best serve that particular subject and outcome. Do not impose a preferred
 teaching framework, fixed number of sections, standard opening or closing, or
 uniform mix of activities across the pack.
 
+### Subject-agnostic core with discipline-aware teaching
+
+This specification is a general Repetorium authoring standard. It must remain
+usable across subjects; do not let the discipline of the current pack redefine
+the global rules or turn one course's preferred lesson style into a universal
+standard. Keep the core workflow, source-fidelity requirements, learner
+adaptation, validation, and quality criteria subject-agnostic. Apply domain
+knowledge locally when choosing how to explain and assess a particular outcome.
+
+For major subject families, consider the following as possible teaching moves,
+not mandatory templates or checklists:
+
+- **Mathematics:** build meaning around definitions and representations; show
+  why a method works; work through derivations and examples; distinguish
+  intuition from proof; include problems that require transfer, not only
+  substitution into a demonstrated formula.
+- **Natural and physical sciences:** connect models to observations and
+  evidence; explain variables, units, assumptions, uncertainty, and limits;
+  use diagrams, equations, experiments, or data when they clarify the concept;
+  distinguish established results from hypotheses and interpretations.
+- **Engineering and computing:** teach systems, constraints, interfaces,
+  trade-offs, and failure modes; trace concrete examples; include design,
+  implementation, measurement, testing, or troubleshooting where the source
+  supports them. Do not assume every engineering subject is primarily coding.
+- **Humanities, history, and social sciences:** work with primary sources,
+  context, concepts, claims, and evidence; distinguish description from
+  interpretation; compare perspectives and counterarguments; avoid flattening
+  contested questions into unsupported single answers.
+- **Languages and linguistics:** connect form, meaning, and use; provide
+  comprehensible examples in context; scaffold listening, reading, speaking,
+  and writing as appropriate to the goal; explain grammar without making
+  isolated rule memorization the whole learning experience.
+- **Economics, finance, and business:** make assumptions and units explicit;
+  connect models and frameworks to decisions and cases; show calculations
+  transparently; discuss uncertainty, incentives, constraints, and alternative
+  explanations rather than presenting a framework as a universal answer.
+- **Arts, design, and creative practice:** combine relevant principles and
+  techniques with observation, making, iteration, critique, and reflection;
+  make room for multiple defensible outcomes where the discipline calls for
+  them, rather than grading every task against one stylistic answer.
+
+A pack may combine disciplines. Select the teaching moves that fit each skill,
+source, learner, and intended outcome. These examples do not authorize adding
+content absent from the source, and they do not replace subject-matter review.
+When a discipline is not listed, apply the same principle: identify what counts
+as understanding and competent practice in that field, then teach and assess
+those things faithfully.
+
 Use the source's own exercises, worked examples, review questions, and
 answer explanations as primary assessment material when they are relevant to
 the requested scope. Preserve them faithfully when the user asks for that.
@@ -232,7 +280,7 @@ subsection, record:
   source idea understandable), `external enrichment` (extends beyond the
   supplied source), or `unresolved` (evidence is conflicting or insufficient).
   Cite independent sources for added factual explanations where permitted;
-  never attribute them to the supplied source.
+  never attribute them to the supplied source. Keep practice commands and tools within the concepts actually taught in the lesson, or explicitly teach the additional tool before asking the learner to use it. Do not introduce an unexplained utility only in a practice task. When a useful extension is not supported by the supplied source, label it as an extension rather than attributing it to the source.
 - Any calculations independently checked, unresolved ambiguity, missing
   answer key, or source gap.
 
@@ -575,10 +623,10 @@ claim of pedagogical quality or app compatibility.
   lesson as self-contained.
 - Use visuals only where they materially aid understanding and are supported
   by Repetorium's actual renderer. Supported lesson/bank display blocks are
-  `text`, `math`, `code`, `ordered_list`, `bullet_list`, `table`, and `chart`;
-  charts support `bar`, `line`, and `scatter`. Do not promise unsupported
-  image, flowchart, or infographic widgets. A visual must be source-grounded,
-  explained in prose, and schema valid; do not add decoration for its own sake.
+  `text`, `math`, `code`, `table`, and `chart`; charts support `bar`, `line`,
+  and `scatter`. Do not promise unsupported image, flowchart, or infographic
+  widgets. A visual must be source-grounded, explained in prose, and schema
+  valid; do not add decoration for its own sake.
 - Format executable examples as executable examples. When a paragraph contains a
   complete shell command, command sequence, source-code fragment, configuration
   sample, or structured input that the learner is expected to inspect or run,
@@ -587,13 +635,28 @@ claim of pedagogical quality or app compatibility.
   references in prose when they are not complete examples. Introduce each block
   in prose, explain the important lines or stages after it, and state expected
   output when the learner needs it to verify the result. Do not turn every
-  inline code token into a separate block. Preserve exact source-supported
+  inline code token into a separate block. Unless an example is deliberately
+  framed as a discovery exercise, teach the concepts and distinctions needed to
+  interpret a block before presenting it. Do not make learners infer an unexplained
+  model from a command sequence and explain that model only afterward. A discovery
+  example must be framed as a prediction or investigation and followed by a worked
+  explanation before independent practice. Preserve exact source-supported
   commands; label any newly authored or environment-dependent commands clearly.
-- Render procedures and grouped points as native lists when list structure
-  helps the learner. Use `ordered_list` when sequence matters and `bullet_list`
-  for unordered points; keep each item focused and explain the reasoning that
-  connects the list to the lesson outcome in surrounding prose. Do not reduce
-  a lesson to a bare checklist or number a sequence when order does not matter.
+- Render procedures as procedures, while respecting the current renderer.
+  When the learner must perform an ordered sequence, make each step an action
+  with a clear purpose and preserve the order explicitly. The current
+  `ContentBlock.qml` renderer supports `text`, `math`, `code`, `table`, and
+  `chart`; it does **not** currently provide native ordered-list or
+  unordered-list blocks. Do not author Markdown bullet or numbered-list syntax
+  inside a prose passage and assume it will render as a formatted list. Until
+  native list blocks are implemented, represent a short ordered procedure as
+  separate prose lesson items with visible step labels such as `1.`, `2.`, and
+  `3.`; explain the reasoning that connects the steps in surrounding prose.
+  For unordered alternatives or parallel considerations, use separate concise
+  prose items or a comparison table when the information genuinely benefits
+  from aligned rows and columns. Do not reduce a lesson to a bare checklist.
+  Number a sequence only when order matters. Revisit this workaround when the
+  app adds and tests native list blocks.
 - Choose visuals by the kind of understanding they support, not by a quota.
   Repetorium's supported display vocabulary for this workflow is:
   - `code`: commands, programs, configuration, pseudocode, and structured
@@ -1045,38 +1108,20 @@ Before finalizing lessons, perform one learner-facing edit pass. Ask:
   provenance and optional further reading; they must not point to material
   that the learner is expected to supply in order to understand the lesson.
   `lesson` remains an ordered list and may mix prose strings with typed display
-  blocks (`text`, `math`, `code`, `ordered_list`, `bullet_list`, `table`, or
-  `chart`). Use a math block for a central derivation, code block for
-  source-grounded code or pseudocode, lists for genuine sequences or grouped
-  points, and tables/charts for evidence learners need to inspect. Add the
-  surrounding explanation in prose: a visual is not a substitute for defining
-  terms, guiding interpretation, or explaining what conclusion the evidence
-  supports.
+  blocks (`text`, `math`, `code`, `table`, or `chart`). Use a math block for a
+  central derivation, code block for source-grounded code or pseudocode, and
+  tables/charts for evidence learners need to inspect. Add the surrounding
+  explanation in prose: a visual is not a substitute for defining terms,
+  guiding interpretation, or explaining what conclusion the evidence supports.
   Lesson prose supports inline `**bold**` for short section labels (for example,
   `**Worked example.**`); use it sparingly. Do not rely on Markdown heading,
-  bullet-list, or numbered-list syntax inside a prose passage; use the typed
-  list blocks for native list formatting. Each list block has exactly this
-  content shape:
-
-  ```yaml
-  - type: ordered_list
-    items:
-      - "Identify the input."
-      - "Apply the operation."
-      - "Check the result."
-  - type: bullet_list
-    items:
-      - "Readable structure"
-      - "Consistent terminology"
-      - "Clear examples"
-  ```
-
-  `items` must be a nonempty YAML list of nonempty strings. Whitespace-only
-  strings, missing `items`, and values of any other type are invalid. Items
-  render in author-supplied order; a string may contain line breaks (use a YAML
-  block scalar when useful). List items are not nested blocks or interactive
-  checkboxes. Keep each item readable and use surrounding prose where
-  explanation is needed.
+  bullet-list, or numbered-list syntax inside a prose passage: the current
+  renderer does not implement native list formatting for lesson blocks. Put
+  separate prose passages in separate `lesson` list items, use explicit
+  numbered prose items as a temporary workaround for ordered procedures, and
+  use typed blocks for structured content. Do not invent `ordered_list` or
+  `bullet_list` block types until they are implemented, validated, rendered,
+  and documented by the application.
   Tables require `headers` and equally sized `rows`. Charts require a `chart`
   mapping with `type: bar`, `line`, or `scatter`, a `title`, nonempty `labels`,
   and one or more `series` mappings with a `name` and one finite numeric
@@ -1470,39 +1515,18 @@ entries:
     follow_up_prompt: "Optional, distinct transfer question."
     difficulty: 2
     exhibits:
-      - type: ordered_list
-        items:
-          - "Identify the input."
-          - "Apply the operation."
-          - "Check the result."
-      - type: bullet_list
-        items:
-          - "Readable structure"
-          - "Consistent terminology"
-          - "Clear examples"
       - type: table
         caption: "A small, source-grounded data set"
         headers: ["Group", "Result"]
         rows: [["A", 12], ["B", 18]]
 ```
 
-The optional `exhibits` list can also contain `text`, `math`, `code`,
-`ordered_list`, `bullet_list`, `table`, and `chart` blocks. Use the same typed
-block shapes and `items` constraints as in lessons:
+The optional `exhibits` list can also contain `text`, `math`, `code`, and `chart`
+blocks. Use the same typed block shapes as in lessons:
 
 ```yaml
 lesson:
   - "First explain the quantities and assumptions in prose."
-  - type: ordered_list
-    items:
-      - "Identify the input."
-      - "Apply the operation."
-      - "Check the result."
-  - type: bullet_list
-    items:
-      - "Readable structure"
-      - "Consistent terminology"
-      - "Clear examples"
   - type: math
     content: "y = mx + b"
   - type: code

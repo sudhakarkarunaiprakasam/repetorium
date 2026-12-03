@@ -22,6 +22,15 @@ uv run pytest
 uv run ruff check src tests scripts/build.py
 ```
 
+## Future Content Visuals
+
+The current content format does not yet support images in lessons or question
+exhibits. A future enhancement is planned for pack-contained images, with
+accessible descriptions, optional captions, and support across pack import,
+export, and mixed libraries. Initial support is expected to focus on common
+static image formats; arbitrary SVG and a general-purpose diagram system are
+not currently planned.
+
 The development checkout intentionally has no default learning library. Import
 a content-pack ZIP through **Library** to begin, or set
 `REPETORIUM_CONTENT_DIR` to an existing content directory before launch. See
