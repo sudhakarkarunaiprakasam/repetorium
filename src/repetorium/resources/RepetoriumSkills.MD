@@ -575,10 +575,43 @@ claim of pedagogical quality or app compatibility.
   lesson as self-contained.
 - Use visuals only where they materially aid understanding and are supported
   by Repetorium's actual renderer. Supported lesson/bank display blocks are
-  `text`, `math`, `code`, `table`, and `chart`; charts support `bar`, `line`,
-  and `scatter`. Do not promise unsupported image, flowchart, or infographic
-  widgets. A visual must be source-grounded, explained in prose, and schema
-  valid; do not add decoration for its own sake.
+  `text`, `math`, `code`, `ordered_list`, `bullet_list`, `table`, and `chart`;
+  charts support `bar`, `line`, and `scatter`. Do not promise unsupported
+  image, flowchart, or infographic widgets. A visual must be source-grounded,
+  explained in prose, and schema valid; do not add decoration for its own sake.
+- Format executable examples as executable examples. When a paragraph contains a
+  complete shell command, command sequence, source-code fragment, configuration
+  sample, or structured input that the learner is expected to inspect or run,
+  put that material in a typed `code` display block using an appropriate
+  language label. Keep short identifiers, flags, filenames, and inline syntax
+  references in prose when they are not complete examples. Introduce each block
+  in prose, explain the important lines or stages after it, and state expected
+  output when the learner needs it to verify the result. Do not turn every
+  inline code token into a separate block. Preserve exact source-supported
+  commands; label any newly authored or environment-dependent commands clearly.
+- Render procedures and grouped points as native lists when list structure
+  helps the learner. Use `ordered_list` when sequence matters and `bullet_list`
+  for unordered points; keep each item focused and explain the reasoning that
+  connects the list to the lesson outcome in surrounding prose. Do not reduce
+  a lesson to a bare checklist or number a sequence when order does not matter.
+- Choose visuals by the kind of understanding they support, not by a quota.
+  Repetorium's supported display vocabulary for this workflow is:
+  - `code`: commands, programs, configuration, pseudocode, and structured
+    textual workflows.
+  - `table`: comparisons, mappings, state transitions, option trade-offs,
+    command/argument breakdowns, and compact data that benefits from aligned
+    rows and columns.
+  - `math`: equations, symbolic relationships, and derivations where notation
+    carries meaning.
+  - `chart`: quantitative patterns or relationships that are genuinely easier
+    to inspect visually; supported chart types are `bar`, `line`, and `scatter`.
+  - `text`: concise callouts or textual exhibits when the renderer supports a
+    distinct text display block and the content benefits from that treatment.
+  Do not invent support for photographs, screenshots, arbitrary SVG, diagrams,
+  flowcharts, or infographics. If a process or architecture needs a visual but
+  no diagram renderer is available, use a well-designed table or a code/text
+  block only when it represents the relationship faithfully; otherwise explain
+  it in prose. Every visual needs an introduction and interpretation in prose.
 - Treat static validation as a preflight. Before app validation, check YAML
   parsing, required fields and types, references, IDs, bank/generator
   compatibility, difficulty coverage, lesson/guide block shapes, case
@@ -695,6 +728,79 @@ Teaching language is part of the pedagogy, not a final copy-editing step. A
 lesson can be accurate and complete yet fail to teach if its prose is difficult
 to follow. Write for the stated learner, not for the subject-matter expert who
 already knows the answer.
+
+### Lecture-style narrative delivery
+
+A self-contained lesson should feel like a capable instructor is developing an
+idea with the learner. It should not read like a reference entry or a checklist
+of definitions, examples, distinctions, and applications. Accuracy and coverage
+are necessary, but they do not by themselves create a learnable lesson. The
+learner should be able to follow the intellectual journey from the initial
+question to a usable understanding of the concept.
+
+- **Give the idea a reason to exist.** When the subject supports it, open with
+  a concrete problem, puzzle, observation, decision, failure, or question that
+  makes the concept useful. Prefer a specific situation over a generic opening
+  definition. A formal definition may be the right opening in some disciplines;
+  choose the entry point that best serves the learner and subject.
+- **Develop the idea in sequence.** Lead the learner from what they can already
+  observe or reason about toward the new concept. Introduce terminology when it
+  becomes useful, then explain the mechanism, structure, or argument that gives
+  the term meaning. Do not front-load a glossary and expect the learner to
+  assemble the relationships alone.
+- **Make examples do teaching work.** Work through examples at the point where
+  they clarify the idea. Narrate the important decisions and intermediate
+  steps: what we notice, what we try, why that step follows, and what the result
+  tells us. Avoid separating a list of definitions from a detached block of
+  examples that merely repeats them.
+- **Connect paragraphs through reasoning.** Use transitions to explain why the
+  next idea follows from the previous one. Build a continuous explanation
+  rather than placing unrelated information blocks next to each other. A
+  transition should carry meaning, not merely announce another section.
+- **Use contrast when it sharpens understanding.** Show what changes when an
+  assumption, input, condition, or choice changes. Explain plausible mistakes
+  when they reveal the boundary of a concept. Do not add counterexamples or
+  anecdotes just to make the prose lively.
+- **Move from guided understanding to independent use.** After developing the
+  idea, give the learner a chance to predict, explain, diagnose, construct, or
+  apply something. Gradually remove support where the objective calls for
+  independent performance. Keep practical tasks distinct from what the app's
+  question engine can actually assess.
+- **Choose the right form for each passage.** Narrative prose should carry the
+  explanation, but it should not swallow material that learners need to scan,
+  execute, compare, or follow in order. Put runnable commands and meaningful
+  code samples in code blocks; render ordered procedures as numbered steps; use
+  tables for genuine comparisons or mappings. Keep brief references such as a
+  flag name or variable inline. The same lesson may naturally combine prose, a
+  code block, a short numbered procedure, and a table without becoming a
+  template. Let the discipline and learner task determine the presentation.
+- **Vary the teaching shape.** Do not impose the same narrative arc, opening
+  device, headings, or order on every skill. A debugging lesson may unfold as an
+  investigation; a programming lesson may trace state through code; a conceptual
+  lesson may build and test a model; a humanities lesson may develop an
+  interpretation from evidence. Let the subject determine the form.
+- **Do not manufacture drama or false stories.** Use hypothetical situations
+  as clearly illustrative examples, not as events attributed to the source.
+  Preserve the source's actual examples and distinctions. If the source does not
+  support an anecdote or scenario, use a direct question, demonstration, or
+  formal explanation instead.
+- **Avoid checklist prose.** Do not mechanically repeat headings such as
+  "Why this matters", "Build the mental model", "Work through the example",
+  "Notice the distinction", and "Check your reasoning" in every lesson. These
+  may be useful planning prompts for the author, but they should not dictate
+  the learner-facing structure. Use headings only when they genuinely improve
+  navigation; otherwise let the explanation flow naturally.
+- **Read it as a lecture, not a form.** Read the lesson from beginning to end.
+  Does each paragraph make the next one easier to understand? Does the lesson
+  sound like one person carefully explaining an idea, or like separate boxes
+  filled to satisfy an outline? Rewrite the latter. Do not confuse engaging
+  teaching with forced chat, jokes, motivational filler, or excessive
+  rhetorical questions.
+
+This is a quality standard, not a fixed lesson template. The lesson must remain
+self-contained, source-faithful, technically precise, and aligned with its
+assessable outcome. Narrative delivery must never be used to hide missing
+content, overstate the source, or pad a narrow topic.
 
 - Use clear, natural, precise instructional language. Prefer familiar words
   and direct sentence structures when they communicate the idea accurately.
@@ -939,16 +1045,38 @@ Before finalizing lessons, perform one learner-facing edit pass. Ask:
   provenance and optional further reading; they must not point to material
   that the learner is expected to supply in order to understand the lesson.
   `lesson` remains an ordered list and may mix prose strings with typed display
-  blocks (`text`, `math`, `code`, `table`, or `chart`). Use a math block for a
-  central derivation, code block for source-grounded code or pseudocode, and
-  tables/charts for evidence learners need to inspect. Add the surrounding
-  explanation in prose: a visual is not a substitute for defining terms,
-  guiding interpretation, or explaining what conclusion the evidence supports.
+  blocks (`text`, `math`, `code`, `ordered_list`, `bullet_list`, `table`, or
+  `chart`). Use a math block for a central derivation, code block for
+  source-grounded code or pseudocode, lists for genuine sequences or grouped
+  points, and tables/charts for evidence learners need to inspect. Add the
+  surrounding explanation in prose: a visual is not a substitute for defining
+  terms, guiding interpretation, or explaining what conclusion the evidence
+  supports.
   Lesson prose supports inline `**bold**` for short section labels (for example,
-  `**Worked example.**`); use it sparingly. Do not rely on other Markdown
-  syntax such as heading markers or bullet lists inside a prose passage. Put
-  separate prose passages in separate `lesson` list items and use typed blocks
-  for structured content.
+  `**Worked example.**`); use it sparingly. Do not rely on Markdown heading,
+  bullet-list, or numbered-list syntax inside a prose passage; use the typed
+  list blocks for native list formatting. Each list block has exactly this
+  content shape:
+
+  ```yaml
+  - type: ordered_list
+    items:
+      - "Identify the input."
+      - "Apply the operation."
+      - "Check the result."
+  - type: bullet_list
+    items:
+      - "Readable structure"
+      - "Consistent terminology"
+      - "Clear examples"
+  ```
+
+  `items` must be a nonempty YAML list of nonempty strings. Whitespace-only
+  strings, missing `items`, and values of any other type are invalid. Items
+  render in author-supplied order; a string may contain line breaks (use a YAML
+  block scalar when useful). List items are not nested blocks or interactive
+  checkboxes. Keep each item readable and use surrounding prose where
+  explanation is needed.
   Tables require `headers` and equally sized `rows`. Charts require a `chart`
   mapping with `type: bar`, `line`, or `scatter`, a `title`, nonempty `labels`,
   and one or more `series` mappings with a `name` and one finite numeric
@@ -1342,18 +1470,39 @@ entries:
     follow_up_prompt: "Optional, distinct transfer question."
     difficulty: 2
     exhibits:
+      - type: ordered_list
+        items:
+          - "Identify the input."
+          - "Apply the operation."
+          - "Check the result."
+      - type: bullet_list
+        items:
+          - "Readable structure"
+          - "Consistent terminology"
+          - "Clear examples"
       - type: table
         caption: "A small, source-grounded data set"
         headers: ["Group", "Result"]
         rows: [["A", 12], ["B", 18]]
 ```
 
-The optional `exhibits` list can also contain `text`, `math`, `code`, and `chart`
-blocks. Use the same typed block shapes as in lessons:
+The optional `exhibits` list can also contain `text`, `math`, `code`,
+`ordered_list`, `bullet_list`, `table`, and `chart` blocks. Use the same typed
+block shapes and `items` constraints as in lessons:
 
 ```yaml
 lesson:
   - "First explain the quantities and assumptions in prose."
+  - type: ordered_list
+    items:
+      - "Identify the input."
+      - "Apply the operation."
+      - "Check the result."
+  - type: bullet_list
+    items:
+      - "Readable structure"
+      - "Consistent terminology"
+      - "Clear examples"
   - type: math
     content: "y = mx + b"
   - type: code

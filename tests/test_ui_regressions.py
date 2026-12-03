@@ -701,6 +701,98 @@ def test_rich_lesson_blocks_render_without_executing_code(ui, qtbot):
     assert messages == []
 
 
+@pytest.mark.parametrize(("theme", "width"), [
+    ("light", 420), ("light", 1280), ("dark", 420), ("dark", 1280),
+])
+def test_native_lists_render_in_practice_lessons_and_question_exhibits(ui, qtbot, theme, width):
+    win, _, messages = ui
+    win.setProperty("minimumWidth", 1)
+    win.setWindowState(Qt.WindowNoState)
+    win.resize(width, 820)
+    assert win.width() == width
+    win.setProperty("theme", theme)
+    win.setProperty("page", 1)
+    practice = _find(win, "PracticePage")
+    long_item = "Apply the operation while preserving the units. " * 8
+    ordered_items = ["Identify the input.\n" + long_item, "Apply the operation.", "Check the result."]
+    bullet_items = ["Readable structure", "Consistent terminology", "Clear examples"]
+    practice.setProperty("task", {
+        "kind": "lesson",
+        "title": "List rendering",
+        "guide": {"definition": "A test lesson."},
+        "lesson": [
+            {"type": "ordered_list", "items": ordered_items},
+            {"type": "bullet_list", "items": bullet_items},
+        ],
+    })
+    practice.setProperty("phase", "intro")
+    qtbot.wait(100)
+
+    guide = _named(practice, "practiceLessonGuide")
+    blocks = _named(guide, "lessonContentBlocks")
+    assert evaluate(blocks, "count") == 2
+    assert evaluate(blocks, "itemAt(0).children[2].objectName") == "contentListBlock"
+    assert evaluate(blocks, "itemAt(0).children[2].items.length") == len(ordered_items)
+    assert [
+        evaluate(blocks, f"itemAt(0).children[2].children[{index}].children[0].text")
+        for index in range(len(ordered_items))
+    ] == ["1.", "2.", "3."]
+    assert evaluate(
+        blocks,
+        "itemAt(0).children[2].children[0].children[1].text",
+    ) == ordered_items[0]
+    assert evaluate(blocks, "itemAt(0).children[2].children[0].children[1].height") > 30
+    assert evaluate(
+        blocks,
+        "itemAt(0).children[2].children[0].children[1].x"
+        " > itemAt(0).children[2].children[0].children[0].x"
+        " + itemAt(0).children[2].children[0].children[0].width",
+    )
+    assert evaluate(
+        blocks,
+        "itemAt(0).children[2].children[0].children[1].x"
+        " + itemAt(0).children[2].children[0].children[1].width"
+        " <= itemAt(0).children[2].children[0].width + 1",
+    )
+    assert evaluate(
+        blocks,
+        "String(itemAt(0).children[2].children[0].children[0].color)"
+        " === String(Theme.palette.foreground)",
+    )
+    assert evaluate(blocks, "itemAt(1).children[2].objectName") == "contentListBlock"
+    assert evaluate(blocks, "itemAt(1).children[2].items.length") == len(bullet_items)
+    assert [
+        evaluate(blocks, f"itemAt(1).children[2].children[{index}].children[0].text")
+        for index in range(len(bullet_items))
+    ] == ["•", "•", "•"]
+    assert [
+        evaluate(blocks, f"itemAt(1).children[2].children[{index}].children[1].text")
+        for index in range(len(bullet_items))
+    ] == bullet_items
+
+    practice.setProperty("task", {"kind": "quiz", "title": "List exhibit"})
+    practice.setProperty("item", {
+        "kind": "choice",
+        "skillTitle": "List exhibit",
+        "prompt": "Which list is valid?",
+        "choices": ["The first", "The second"],
+        "progress": "",
+        "difficultyLabel": "Easy",
+        "estimatedMinutes": 1,
+        "exhibits": [
+            {"type": "ordered_list", "items": ordered_items},
+            {"type": "bullet_list", "items": bullet_items},
+        ],
+    })
+    practice.setProperty("phase", "question")
+    qtbot.wait(60)
+    exhibits = _named(practice, "practiceQuestionExhibits")
+    assert evaluate(exhibits, "count") == 2
+    assert evaluate(exhibits, "itemAt(0).children[2].objectName") == "contentListBlock"
+    assert evaluate(exhibits, "itemAt(1).children[2].objectName") == "contentListBlock"
+    assert messages == []
+
+
 def test_mock_test_methods_wrap_to_content_sized_matrix(ui, qtbot):
     win, _, messages = ui
     win.setWidth(760)

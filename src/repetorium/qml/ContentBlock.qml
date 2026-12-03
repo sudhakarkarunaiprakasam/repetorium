@@ -29,6 +29,15 @@ ColumnLayout {
         code: root.block ? root.block.code || "" : ""
         Layout.fillWidth: true
     }
+    ListBlock {
+        visible: root.kind === "ordered_list" || root.kind === "bullet_list"
+        items: visible ? root.block.items : []
+        ordered: root.kind === "ordered_list"
+        fontSize: root.fontSize
+        Layout.fillWidth: true
+        Layout.topMargin: 4
+        Layout.bottomMargin: 4
+    }
     Label {
         visible: root.kind === "table" && !!(root.block && root.block.caption)
         text: root.block && root.block.caption ? root.block.caption : ""

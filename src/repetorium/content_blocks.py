@@ -14,17 +14,29 @@ def validate_content_block(block: object, label: str) -> None:
     elif kind == "code":
         _required_text(block.get("language"), f"{label} code language")
         _required_text(block.get("code"), f"{label} code")
+    elif kind in ("ordered_list", "bullet_list"):
+        _validate_list(block.get("items"), label)
     elif kind == "table":
         _validate_table(block, label)
     elif kind == "chart":
         _validate_chart(block.get("chart"), label)
     else:
-        raise ValueError(f"{label} type must be text, math, code, table, or chart.")
+        raise ValueError(
+            f"{label} type must be text, math, code, ordered_list, bullet_list, table, or chart."
+        )
 
 
 def _required_text(value: object, label: str) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{label} must be a nonempty string.")
+
+
+def _validate_list(items: object, label: str) -> None:
+    if not isinstance(items, list) or not items:
+        raise ValueError(f"{label} items must be a nonempty list.")
+    for index, item in enumerate(items, start=1):
+        if not isinstance(item, str) or not item.strip():
+            raise ValueError(f"{label} item {index} must be a nonempty string.")
 
 
 def _validate_table(table: dict, label: str) -> None:

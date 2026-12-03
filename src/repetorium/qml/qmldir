@@ -16,6 +16,7 @@ KnowledgeLibraryPage 1.0 KnowledgeLibraryPage.qml
 KnowledgeMapPage 1.0 KnowledgeMapPage.qml
 Label 1.0 Label.qml
 LessonGuide 1.0 LessonGuide.qml
+ListBlock 1.0 ListBlock.qml
 Main 1.0 Main.qml
 MathText 1.0 MathText.qml
 MockCasePage 1.0 MockCasePage.qml

@@ -116,6 +116,9 @@ def test_format_instructions_download_to_selected_folder(conn, tmp_path):
     assert "Naming skills, lessons, and categories" in text
     assert "Aim for 2-4 words" in text
     assert "concise `snake_case` filename" in text
+    assert "- type: ordered_list" in text
+    assert "- type: bullet_list" in text
+    assert "nonempty YAML list of nonempty strings" in text
     assert "error" in backend.saveKnowledgeInstructions(QUrl.fromLocalFile(str(destination)).toString())
     assert "error" in backend.saveKnowledgeInstructions("https://example.com/instructions.md")
 

@@ -1011,6 +1011,36 @@ def test_skill_map_renders_authored_code_lesson_read_only(ui, qtbot):
     assert messages == []
 
 
+def test_skill_map_renders_long_native_list_lessons(ui, qtbot):
+    win, backend, messages = ui
+    ordered_items = [f"Step {index}: perform the verified action." for index in range(1, 31)]
+    backend.tutor.graph.skills["sample.root"].lesson = [
+        {"type": "ordered_list", "items": ordered_items},
+        {"type": "bullet_list", "items": ["Check the result.", "Record the evidence."]},
+    ]
+    win.setProperty("page", 3)
+    page = _find(win, "KnowledgeMapPage")
+    node = next(
+        node for node in backend.knowledgeMap()["nodes"] if node["id"] == "sample.root"
+    )
+    page.setProperty("selected", node)
+    _invoke(_named(page, "mapOpenLesson"), "click")
+    qtbot.wait(60)
+
+    dialog = _named(page, "mapLessonDialog")
+    scroll = _named(page, "mapLessonDialogScroll")
+    blocks = _named(page, "mapLessonContentBlocks")
+    assert dialog.property("visible")
+    assert _evaluate(blocks, "count") == 2
+    assert _evaluate(blocks, "itemAt(0).children[2].objectName") == "contentListBlock"
+    assert _evaluate(blocks, "itemAt(0).children[2].items.length") == len(ordered_items)
+    assert _evaluate(blocks, "itemAt(0).children[2].children[29].children[0].text") == "30."
+    assert _evaluate(blocks, "itemAt(0).children[2].children[29].children[1].text") == ordered_items[-1]
+    assert _evaluate(blocks, "itemAt(1).children[2].objectName") == "contentListBlock"
+    assert scroll.property("contentHeight") > scroll.height()
+    assert messages == []
+
+
 def test_map_context_from_prerequisite_payload_without_edges(knowledge_map, qtbot):
     page, nodes, messages = knowledge_map
     nodes[0]["prerequisites"] = ["skill_2"]

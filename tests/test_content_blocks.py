@@ -1,6 +1,7 @@
 import pytest
 
 from repetorium.content import ContentError, validate_bank, validate_library
+from repetorium.content_blocks import validate_content_block
 from repetorium.engine.graph import GraphError, KnowledgeGraph, Skill
 from repetorium.generators import generate
 
@@ -10,6 +11,13 @@ def _blocks():
         {"type": "text", "text": "Read the evidence before drawing a conclusion."},
         {"type": "math", "content": "y = mx + b"},
         {"type": "code", "language": "python", "code": "mean = sum(values) / len(values)"},
+        {"type": "ordered_list", "items": [
+            "Identify the input.", "Apply the operation.\nKeep the units consistent.",
+            "Check the result.",
+        ]},
+        {"type": "bullet_list", "items": [
+            "Readable structure", "Consistent terminology", "Clear examples",
+        ]},
         {"type": "table", "headers": ["Trial", "Result"], "rows": [[1, 2.1]]},
         {"type": "chart", "chart": {
             "type": "scatter", "title": "Result by trial", "labels": ["1", "2"],
@@ -34,12 +42,28 @@ def test_graph_accepts_typed_lesson_blocks_and_legacy_prose():
         "series": [{"name": "Series", "values": [1]}],
     }},
     {"type": "code", "language": "python", "code": ""},
+    {"type": "ordered_list", "items": []},
+    {"type": "bullet_list", "items": ["Readable structure", "  "]},
+    {"type": "ordered_list"},
+    {"type": "bullet_list", "items": "not a list"},
+    {"type": "ordered_list", "items": ["Valid item", 3]},
     {"type": "unknown", "text": "No renderer"},
 ])
 def test_graph_rejects_malformed_typed_lesson_blocks(block):
     with pytest.raises(GraphError):
         KnowledgeGraph([Skill("sample.blocks", "Evidence", "sample", "pct_of",
                               lesson=[block])])
+
+
+@pytest.mark.parametrize(("block", "message"), [
+    ({"type": "ordered_list", "items": []}, "items must be a nonempty list"),
+    ({"type": "bullet_list", "items": ["First", "  "]}, "item 2 must be a nonempty string"),
+    ({"type": "ordered_list"}, "items must be a nonempty list"),
+    ({"type": "bullet_list", "items": "not a list"}, "items must be a nonempty list"),
+])
+def test_list_blocks_report_specific_validation_errors(block, message):
+    with pytest.raises(ValueError, match=message):
+        validate_content_block(block, "sample block")
 
 
 def test_bank_exhibits_validate_and_explanations_are_required():
@@ -57,6 +81,19 @@ def test_bank_exhibits_validate_and_explanations_are_required():
         validate_bank({"entries": [{
             "prompt": "Question", "correct": "Answer", "distractors": ["Other"],
         }]}, "bank_choice")
+
+
+def test_bank_rejects_malformed_list_exhibits():
+    bank = {"entries": [{
+        "prompt": "Which list is valid?",
+        "correct": "The ordered list",
+        "distractors": ["The invalid list"],
+        "explain": "Items must be nonempty strings.",
+        "exhibits": [{"type": "ordered_list", "items": ["First", ""]}],
+    }]}
+
+    with pytest.raises(ContentError, match="item 2 must be a nonempty string"):
+        validate_bank(bank, "bank_choice")
 
 
 def test_bank_generator_exposes_display_only_exhibits():
