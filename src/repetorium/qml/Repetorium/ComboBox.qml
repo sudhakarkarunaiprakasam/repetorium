@@ -16,8 +16,11 @@ T.ComboBox {
                              implicitContentHeight + topPadding + bottomPadding,
                              implicitIndicatorHeight + topPadding + bottomPadding)
 
-    leftPadding: padding + (!control.mirrored || !indicator || !indicator.visible ? 0 : indicator.width + spacing)
-    rightPadding: padding + (control.mirrored || !indicator || !indicator.visible ? 0 : indicator.width + spacing)
+    readonly property int indicatorEdgePadding: 8
+    leftPadding: padding + (!control.mirrored || !indicator || !indicator.visible
+        ? 0 : indicator.width + spacing + indicatorEdgePadding)
+    rightPadding: padding + (control.mirrored || !indicator || !indicator.visible
+        ? 0 : indicator.width + spacing + indicatorEdgePadding)
     hoverEnabled: true
 
     delegate: ItemDelegate {
@@ -43,7 +46,9 @@ T.ComboBox {
 
     indicator: Canvas {
         id: chevron
-        x: control.mirrored ? control.padding : control.width - width - control.padding
+        x: control.mirrored
+            ? control.padding + control.indicatorEdgePadding
+            : control.width - width - control.padding - control.indicatorEdgePadding
         y: control.topPadding + (control.availableHeight - height) / 2
         width: 12
         height: 12

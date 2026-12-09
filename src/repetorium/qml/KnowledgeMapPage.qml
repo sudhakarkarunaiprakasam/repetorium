@@ -6,16 +6,13 @@ import "BrandColors.js" as BrandColors
 
 Item {
     id: root
-    focus: active && !!selected
-    Keys.onEscapePressed: event => {
-        if (!selected) return
-        selected = null
-        event.accepted = true
-    }
+
     property bool active: false
     property var graph: ({ nodes: [], edges: [] })
     property string graphLayoutKey: ""
+    property string visibleLayoutKey: ""
     property var positions: ({})
+    property string pendingFocusNodeId: ""
     property var selected: null
     property var selectedDetails: ({ lesson: [] })
     property string searchText: ""
@@ -26,122 +23,164 @@ Item {
     property real panX: 0
     property real panY: 0
     property bool autoFit: true
-    readonly property real minimumZoom: 0.05
+    property bool boxZooming: false
+    property point boxZoomStart: Qt.point(0, 0)
+    property point boxZoomEnd: Qt.point(0, 0)
+    property real mapWidth: 960
+    property real mapHeight: 640
+    readonly property int nodeCardWidth: 126
+    readonly property int nodeCardHeight: 46
+    readonly property int nodeColumnGap: 12
+    readonly property int nodeRowGap: 12
+    readonly property real minimumZoom: 0.08
     readonly property real maximumZoom: 3
+    readonly property real connectionRevealZoom: 1.1
+    readonly property int gridColumns: bestGridColumns(
+        visibleNodes.length, viewport.width, viewport.height)
+    readonly property var brandPalette: Theme.palette
+    readonly property var statusColors: BrandColors.mapStatusColors(Theme.mode)
+    readonly property var statusLabels: ({
+        mastered: "Mastered",
+        due: "Review due",
+        learning: "In progress",
+        available: "Ready to learn",
+        locked: "Locked"
+    })
+    readonly property var statusOrder: ["mastered", "due", "learning", "available", "locked"]
     readonly property var categories: ["All categories"].concat(
         [...new Set(graph.nodes.map(node => node.category))].sort())
     readonly property var domains: ["All domains"].concat(
         [...new Set(graph.nodes.reduce((all, node) => all.concat(node.domains || []), []))].sort())
-    readonly property var matchingNodes: graph.nodes.filter(node => {
-        const query = searchText.trim().toLowerCase()
-        return (categoryFilter === "All categories" || node.category === categoryFilter)
-            && (domainFilter === "All domains" || (node.domains || []).includes(domainFilter))
-            && [node.title, node.category, node.description, node.definition,
-                ...(node.domains || []), ...(node.sources || [])].some(
-                value => String(value || "").toLowerCase().includes(query))
-    })
-    readonly property var visibleNodes: prerequisiteContext(matchingNodes)
+    readonly property var filteredNodes: graph.nodes.filter(node =>
+        (categoryFilter === "All categories" || node.category === categoryFilter)
+        && (domainFilter === "All domains" || (node.domains || []).includes(domainFilter)))
+    readonly property var searchIndex: {
+        const indexed = {}
+        for (const node of graph.nodes) {
+            indexed[node.id] = [
+                node.title, node.category, node.description, node.definition,
+                ...(node.domains || []), ...(node.sources || [])
+            ].map(value => String(value || "").toLowerCase()).join("\n")
+        }
+        return indexed
+    }
+    readonly property string normalizedSearchQuery: searchText.trim().toLowerCase()
+    readonly property var matchingNodes: normalizedSearchQuery
+        ? filteredNodes.filter(node =>
+            (searchIndex[node.id] || "").includes(normalizedSearchQuery))
+        : filteredNodes
     readonly property var nodesById: {
         const indexed = {}
         for (const node of graph.nodes) indexed[node.id] = node
         return indexed
     }
+    readonly property var visibleNodes: categoryFilter === "All categories"
+        && domainFilter === "All domains"
+        ? graph.nodes : prerequisiteContext(filteredNodes)
     readonly property var visibleNodeIds: new Set(visibleNodes.map(node => node.id))
-    readonly property var visibleEdges: graph.edges.filter(edge =>
-        (!edge.kind || edge.kind === "prerequisite")
-        && visibleNodeIds.has(edge.from) && visibleNodeIds.has(edge.to))
-    readonly property var selectedConnectedIds: {
-        const ids = new Set()
-        if (!selected) return ids
+    readonly property var searchMatchIds: new Set(matchingNodes.map(node => node.id))
+    readonly property var visibleEdges: {
+        const edges = []
+        const seen = new Set()
+        const addEdge = (from, to) => {
+            if (!visibleNodeIds.has(from) || !visibleNodeIds.has(to)) return
+            const key = from + "\u001f" + to
+            if (seen.has(key)) return
+            seen.add(key)
+            edges.push({ from: from, to: to, kind: "prerequisite" })
+        }
+        for (const edge of graph.edges || [])
+            if (!edge.kind || edge.kind === "prerequisite") addEdge(edge.from, edge.to)
+        for (const node of visibleNodes)
+            for (const prerequisite of node.prerequisites || [])
+                addEdge(typeof prerequisite === "string" ? prerequisite : prerequisite.id, node.id)
+        return edges
+    }
+    readonly property var relationLevels: {
+        const levels = {}
+        if (!selected) return levels
+        levels[selected.id] = "selected"
         for (const edge of visibleEdges) {
-            if (edge.from === selected.id) ids.add(edge.to)
-            if (edge.to === selected.id) ids.add(edge.from)
+            if (edge.from === selected.id) levels[edge.to] = "connected"
+            if (edge.to === selected.id) levels[edge.from] = "connected"
         }
-        for (const node of visibleNodes) {
-            for (const prerequisite of node.prerequisites || []) {
-                const prerequisiteId = typeof prerequisite === "string" ? prerequisite : prerequisite.id
-                if (node.id === selected.id && visibleNodeIds.has(prerequisiteId))
-                    ids.add(prerequisiteId)
-                if (prerequisiteId === selected.id) ids.add(node.id)
-            }
-        }
-        return ids
+        return levels
     }
+    readonly property var displayedEdges: selected
+        ? visibleEdges.filter(edge => edge.from === selected.id || edge.to === selected.id)
+        : zoom >= connectionRevealZoom ? visibleEdges : []
     readonly property int matchCount: matchingNodes.length
-    readonly property int contextCount: visibleNodes.length - matchCount
-    readonly property var brandPalette: Theme.palette
-    readonly property int nodesInViewCount: {
-        if (zoom <= 0 || viewport.width <= 0 || viewport.height <= 0)
-            return visibleNodes.length
-        const left = -panX / zoom
-        const top = -panY / zoom
-        const right = (viewport.width - panX) / zoom
-        const bottom = (viewport.height - panY) / zoom
-        let count = 0
-        for (const node of visibleNodes) {
-            const point = positions[node.id]
-            if (point && point.x >= left && point.x <= right
-                    && point.y >= top && point.y <= bottom) count++
-        }
-        return count
-    }
-    readonly property bool showNodeTitles: zoom >= 1.2 && nodesInViewCount <= 24
+    readonly property int contextCount: visibleNodes.length - filteredNodes.length
+    readonly property bool hasSearchQuery: normalizedSearchQuery.length > 0
+    readonly property bool hasActiveFilters: searchText.trim().length > 0
+        || categoryFilter !== "All categories" || domainFilter !== "All domains"
+    readonly property var statusCounts: countStatuses(graph.nodes)
+    readonly property int completedCount: statusCounts.mastered + statusCounts.due
+    readonly property int overallProgress: graph.nodes.length
+        ? Math.round(completedCount * 100 / graph.nodes.length) : 0
+    readonly property var nextSkill: chooseNextSkill(matchingNodes)
 
-    onGraphChanged: updateGraphLayout()
+    onGraphChanged: {
+        graphLayoutKey = graphStructureKey(graph)
+        Qt.callLater(() => root.updateGraphLayout())
+    }
     onVisibleNodesChanged: {
-        canvas.requestPaint()
-        scheduleTitleLayout()
         if (selected && !visibleNodes.some(node => node.id === selected.id))
             selected = null
+        autoFit = true
+        Qt.callLater(() => root.updateGraphLayout())
     }
-    onVisibleEdgesChanged: canvas.requestPaint()
-    onPositionsChanged: scheduleTitleLayout()
-    onPanXChanged: scheduleTitleLayout()
-    onPanYChanged: scheduleTitleLayout()
-    onZoomChanged: scheduleTitleLayout()
-    onShowNodeTitlesChanged: scheduleTitleLayout()
+    onGridColumnsChanged: updateGraphLayout()
+    onZoomChanged: edgeCanvas.requestPaint()
+    onPanXChanged: edgeCanvas.requestPaint()
+    onPanYChanged: edgeCanvas.requestPaint()
     onSelectedChanged: {
-        canvas.requestPaint()
-        scheduleTitleLayout()
+        edgeCanvas.requestPaint()
         reflectionMessage = ""
+        reflectionNotes.text = selected ? backend.learningReflection(selected.id) : ""
         if (!selected) {
             selectedDetails = ({ lesson: [] })
             if (lessonDialog.visible) lessonDialog.close()
         }
     }
-    readonly property int nodeHitSize: 24
-    readonly property var statusColors: BrandColors.mapStatusColors(Theme.mode)
-    readonly property var statusNodeSizes: ({
-        mastered: 10, due: 16, learning: 12, available: 14, locked: 7
-    })
-    readonly property var statusLabels: ({
-        mastered: "Mastered", due: "Review due", learning: "In progress", available: "Ready to learn", locked: "Locked"
-    })
-
     onActiveChanged: if (active) refresh()
 
-    function refresh() {
-        const updated = backend.knowledgeMap()
-        if (!updated || updated.error) return
-        if (graphStructureKey(updated) !== graphLayoutKey) {
-            searchText = ""
-            categoryFilter = "All categories"
-            domainFilter = "All domains"
+    function countStatuses(nodes) {
+        const counts = { mastered: 0, due: 0, learning: 0, available: 0, locked: 0 }
+        for (const node of nodes || [])
+            if (counts[node.status] !== undefined) counts[node.status]++
+        return counts
+    }
+
+    function chooseNextSkill(nodes) {
+        for (const status of ["due", "available", "learning"]) {
+            const skill = nodes.find(node => node.status === status)
+            if (skill) return skill
         }
-        graph = updated
-        if (!categories.includes(categoryFilter)) categoryFilter = "All categories"
-        if (!domains.includes(domainFilter)) domainFilter = "All domains"
-        if (selected) selected = visibleNodes.find(node => node.id === selected.id) || null
+        return null
     }
 
-    function scheduleRefresh() {
-        if (root.active) mapRefresh.restart()
+    function nextActionLabel(skill) {
+        if (!skill) return ""
+        if (skill.status === "due") return "Review"
+        if (skill.status === "learning") return "Continue"
+        return "Next"
     }
 
-    Timer {
-        id: mapRefresh
-        interval: 0
-        onTriggered: if (root.active) root.refresh()
+    function accessibleSkillName(node) {
+        return node.title + ". " + statusLabels[node.status] + ". Strand: " + strandName(node)
+            + ". Prerequisites: "
+            + (prerequisiteTitles(node).length
+                ? prerequisiteTitles(node).join(", ") : "none")
+            + (relationLevels[node.id]
+                ? ". " + (relationLevels[node.id] === "selected"
+                    ? "Selected skill" : "Connected skill") : "")
+    }
+
+    function strandName(node) {
+        return String(node.category || "Skills").replace(/[_-]+/g, " ")
+            .replace(/(^|\s)([a-z])/g, (match, separator, letter) =>
+                separator + letter.toUpperCase())
     }
 
     function graphStructureKey(data) {
@@ -153,14 +192,255 @@ Item {
         return nodeIds.join("\u001f") + "\u001e" + edgeIds.join("\u001f")
     }
 
+    function bestGridColumns(nodeCount, availableWidth, availableHeight) {
+        const minimumColumns = Math.min(4, Math.max(1, nodeCount))
+        const maximumColumns = Math.min(
+            nodeCount > 50 ? 32 : 10, Math.max(4, nodeCount))
+        let bestColumns = minimumColumns
+        let bestScale = 0
+        for (let columns = minimumColumns; columns <= maximumColumns; columns++) {
+            const rows = Math.ceil(nodeCount / columns)
+            const width = 48 + columns * nodeCardWidth
+                + Math.max(0, columns - 1) * nodeColumnGap
+            const height = 48 + rows * nodeCardHeight
+                + Math.max(0, rows - 1) * nodeRowGap
+            const scale = Math.max(minimumZoom, Math.min(1,
+                (availableWidth - 32) / Math.max(1, width),
+                (availableHeight - 32) / Math.max(1, height)))
+            if (scale > bestScale) {
+                bestScale = scale
+                bestColumns = columns
+            }
+        }
+        return bestColumns
+    }
+
     function updateGraphLayout() {
-        const key = graphStructureKey(graph)
-        if (key === graphLayoutKey) {
-            canvas.requestPaint()
+        const key = visibleNodes.map(node => [
+            String(node.id), String(node.category || ""), String(node.depth || "")
+        ].join("|")).join("\u001f") + "\u001e" + gridColumns + "\u001e"
+            + visibleEdges.map(edge => edge.from + "|" + edge.to).join("\u001f")
+        graphLayoutKey = graphStructureKey(graph)
+        if (key === visibleLayoutKey) {
+            edgeCanvas.requestPaint()
             return
         }
-        graphLayoutKey = key
-        layoutNodes()
+        visibleLayoutKey = key
+        const layout = clusteredSkillPositions(visibleNodes, gridColumns)
+        positions = layout.positions
+        mapWidth = layout.width
+        mapHeight = layout.height
+        edgeCanvas.requestPaint()
+        scheduleFit()
+    }
+
+    function clusteredSkillPositions(nodes, columns) {
+        const orderedNodes = nodes.map((node, index) => ({ node, index }))
+        if (nodes.length > 50) {
+            orderedNodes.sort((first, second) =>
+                String(first.node.category || "").localeCompare(
+                    String(second.node.category || ""))
+                || Number(first.node.depth || 0) - Number(second.node.depth || 0)
+                || first.index - second.index)
+        }
+
+        const points = orderedNodes.map((entry, index) => ({
+            node: entry.node,
+            x: 24 + (index % columns) * (nodeCardWidth + nodeColumnGap),
+            y: 24 + Math.floor(index / columns) * (nodeCardHeight + nodeRowGap)
+        }))
+        const pointById = {}
+        const categoryPoints = {}
+        points.forEach(point => {
+            pointById[point.node.id] = point
+            const category = String(point.node.category || "")
+            if (!categoryPoints[category]) categoryPoints[category] = []
+            categoryPoints[category].push(point)
+        })
+        const springs = visibleEdges
+            .map(edge => [pointById[edge.from], pointById[edge.to]])
+            .filter(pair => pair[0] && pair[1])
+        const minimumX = nodeCardWidth + nodeColumnGap
+        const minimumY = nodeCardHeight + nodeRowGap
+
+        for (let iteration = 0; iteration < 16; iteration++) {
+            for (const [first, second] of springs) {
+                const dx = second.x - first.x
+                const dy = second.y - first.y
+                const distance = Math.hypot(dx, dy)
+                const targetDistance = minimumX * 1.35
+                if (!distance || distance <= targetDistance) continue
+                const strength = Math.min(4, (distance - targetDistance) * 0.025)
+                first.x += dx / distance * strength
+                first.y += dy / distance * strength
+                second.x -= dx / distance * strength
+                second.y -= dy / distance * strength
+            }
+
+            for (const members of Object.values(categoryPoints)) {
+                let centerX = 0
+                let centerY = 0
+                for (const point of members) {
+                    centerX += point.x
+                    centerY += point.y
+                }
+                centerX /= members.length
+                centerY /= members.length
+                for (const point of members) {
+                    point.x += Math.max(-1.5, Math.min(1.5, (centerX - point.x) * 0.025))
+                    point.y += Math.max(-1.5, Math.min(1.5, (centerY - point.y) * 0.025))
+                }
+            }
+
+        }
+
+        let minX = Infinity
+        let minY = Infinity
+        for (const point of points) {
+            minX = Math.min(minX, point.x)
+            minY = Math.min(minY, point.y)
+        }
+        const offsetX = 24 - minX
+        const offsetY = 24 - minY
+        const occupiedCells = new Set()
+        const pointCells = {}
+        const maxRows = points.length
+        for (const point of points) {
+            const targetColumn = Math.max(0, Math.min(columns - 1,
+                Math.round((point.x + offsetX - 24) / minimumX)))
+            const targetRow = Math.max(0,
+                Math.round((point.y + offsetY - 24) / minimumY))
+            let radius = 0
+            let placed = false
+            while (!placed && radius <= maxRows) {
+                let bestCell = null
+                let bestDistance = Infinity
+                for (let row = Math.max(0, targetRow - radius);
+                        row <= targetRow + radius; row++) {
+                    for (let column = 0; column < columns; column++) {
+                        if (Math.abs(column - targetColumn) + Math.abs(row - targetRow)
+                                !== radius) continue
+                        const cellKey = column + ":" + row
+                        if (occupiedCells.has(cellKey)) continue
+                        const dx = column * minimumX - (point.x + offsetX - 24)
+                        const dy = row * minimumY - (point.y + offsetY - 24)
+                        const distance = dx * dx + dy * dy
+                        if (distance < bestDistance) {
+                            bestDistance = distance
+                            bestCell = { column, row, key: cellKey }
+                        }
+                    }
+                }
+                if (bestCell) {
+                    occupiedCells.add(bestCell.key)
+                    pointCells[point.node.id] = bestCell
+                    placed = true
+                } else {
+                    radius++
+                }
+            }
+        }
+
+        let maxX = 0
+        let maxY = 0
+        const updatedPositions = {}
+        for (const point of points) {
+            const cell = pointCells[point.node.id]
+            const x = 24 + cell.column * minimumX
+            const y = 24 + cell.row * minimumY
+            updatedPositions[point.node.id] = { x, y }
+            maxX = Math.max(maxX, x + nodeCardWidth)
+            maxY = Math.max(maxY, y + nodeCardHeight)
+        }
+        return {
+            positions: updatedPositions,
+            width: points.length ? maxX + 24 : 48,
+            height: points.length ? maxY + 24 : 48
+        }
+    }
+
+    function scheduleFit() {
+        Qt.callLater(() => {
+            if (autoFit) fitGraph()
+        })
+    }
+
+    function prerequisiteContext(matches) {
+        const parents = {}
+        for (const node of graph.nodes) {
+            parents[node.id] = new Set((node.prerequisites || []).map(prerequisite =>
+                typeof prerequisite === "string" ? prerequisite : prerequisite.id))
+        }
+        for (const edge of graph.edges || [])
+            if ((!edge.kind || edge.kind === "prerequisite") && parents[edge.to])
+                parents[edge.to].add(edge.from)
+        const included = new Set()
+        const pending = matches.map(node => node.id)
+        while (pending.length > 0) {
+            const nodeId = pending.pop()
+            if (included.has(nodeId) || !nodesById[nodeId]) continue
+            included.add(nodeId)
+            for (const parentId of parents[nodeId]) pending.push(parentId)
+        }
+        return graph.nodes.filter(node => included.has(node.id))
+    }
+
+    function prerequisiteTitles(node) {
+        const ids = new Set((node.prerequisites || []).map(prerequisite =>
+            typeof prerequisite === "string" ? prerequisite : prerequisite.id))
+        for (const edge of graph.edges || [])
+            if ((!edge.kind || edge.kind === "prerequisite") && edge.to === node.id) ids.add(edge.from)
+        const titles = []
+        for (const nodeId of ids) {
+            const parent = nodesById[nodeId]
+            const detail = (node.prerequisites || []).find(prerequisite =>
+                typeof prerequisite === "object" && prerequisite.id === nodeId)
+            titles.push(parent ? parent.title : (detail ? detail.title : nodeId))
+        }
+        return titles
+    }
+
+    function focusNode(nodeId) {
+        const index = visibleNodes.findIndex(node => node.id === nodeId)
+        if (index < 0) return
+        const loader = nodeRepeater.itemAt(index)
+        if (loader && loader.item) {
+            loader.item.forceActiveFocus()
+            pendingFocusNodeId = ""
+        } else {
+            pendingFocusNodeId = nodeId
+        }
+    }
+
+    function focusNextSkill() {
+        if (!nextSkill) return
+        selected = nextSkill
+        const point = positions[nextSkill.id]
+        if (!point) return
+        zoom = Math.max(zoom, Math.min(1, maximumZoom))
+        panX = viewport.width / 2 - (point.x + nodeCardWidth / 2) * zoom
+        panY = viewport.height / 2 - (point.y + nodeCardHeight / 2) * zoom
+        autoFit = false
+        focusNode(nextSkill.id)
+    }
+
+    function refresh() {
+        const updated = backend.knowledgeMap()
+        if (!updated || updated.error) return
+        if (graphStructureKey(updated) !== graphLayoutKey) {
+            searchText = ""
+            categoryFilter = "All categories"
+            domainFilter = "All domains"
+        }
+        graph = updated
+        graphLayoutKey = graphStructureKey(updated)
+        if (!categories.includes(categoryFilter)) categoryFilter = "All categories"
+        if (!domains.includes(domainFilter)) domainFilter = "All domains"
+        if (selected) selected = visibleNodes.find(node => node.id === selected.id) || null
+    }
+
+    function scheduleRefresh() {
+        if (active) mapRefresh.restart()
     }
 
     function openSelectedLesson() {
@@ -171,221 +451,6 @@ Item {
         selectedDetails = { lesson: details.lesson || [] }
         reflectionNotes.text = backend.learningReflection(selected.id)
         lessonDialog.open()
-    }
-
-    Connections {
-        target: backend
-        function onContentChanged() { root.scheduleRefresh() }
-        function onProgressChanged() { root.scheduleRefresh() }
-    }
-
-    Shortcut {
-        sequences: ["Escape"]
-        context: Qt.ApplicationShortcut
-        enabled: root.active && !!root.selected
-        onActivated: root.selected = null
-    }
-
-    function prerequisiteContext(matches) {
-        const byId = nodesById
-        const parents = {}
-        for (const node of graph.nodes) {
-            parents[node.id] = (node.prerequisites || []).map(prerequisite =>
-                typeof prerequisite === "string" ? prerequisite : prerequisite.id)
-        }
-        for (const edge of graph.edges)
-            if ((!edge.kind || edge.kind === "prerequisite") && parents[edge.to])
-                parents[edge.to].push(edge.from)
-        const included = new Set()
-        const pending = matches.map(node => node.id)
-        while (pending.length > 0) {
-            const nodeId = pending.pop()
-            if (included.has(nodeId) || !byId[nodeId]) continue
-            included.add(nodeId)
-            for (const parentId of parents[nodeId]) pending.push(parentId)
-        }
-        return graph.nodes.filter(node => included.has(node.id))
-    }
-
-    function prerequisiteTitles(node) {
-        const ids = new Set((node.prerequisites || []).map(prerequisite =>
-            typeof prerequisite === "string" ? prerequisite : prerequisite.id))
-        for (const edge of graph.edges)
-            if ((!edge.kind || edge.kind === "prerequisite") && edge.to === node.id) ids.add(edge.from)
-        const titles = []
-        for (const nodeId of ids) {
-            const parent = nodesById[nodeId]
-            const detail = (node.prerequisites || []).find(prerequisite => prerequisite.id === nodeId)
-            titles.push(parent ? parent.title : (detail ? detail.title : nodeId))
-        }
-        return titles
-    }
-
-    function layoutNodes() {
-        const pos = {}
-        const nodes = graph.nodes
-        const count = nodes.length
-        const width = Math.max(960, Math.ceil(Math.sqrt(count) * 72))
-        const height = Math.max(640, Math.ceil(width * 0.66))
-        canvas.width = width
-        canvas.height = height
-
-        const centerX = width / 2
-        const centerY = height / 2
-        const nodeIndexes = {}
-        const points = []
-        const randomFor = key => {
-            const value = String(key)
-            let hash = 2166136261
-            for (let index = 0; index < value.length; index++)
-                hash = Math.imul(hash ^ value.charCodeAt(index), 16777619)
-            return (hash >>> 0) / 4294967296
-        }
-        for (let index = 0; index < count; index++) {
-            const node = nodes[index]
-            nodeIndexes[node.id] = index
-            const angle = randomFor(node.id + ":angle") * Math.PI * 2
-            const radius = Math.sqrt(randomFor(node.id + ":radius")) * 0.43
-            const point = {
-                x: centerX + Math.cos(angle) * width * radius,
-                y: centerY + Math.sin(angle) * height * radius
-            }
-            points.push(point)
-            pos[node.id] = point
-        }
-
-        const links = graph.edges
-            .filter(edge => nodeIndexes[edge.from] !== undefined && nodeIndexes[edge.to] !== undefined)
-            .map(edge => {
-                const strength = Number(edge.strength)
-                return {
-                    from: nodeIndexes[edge.from],
-                    to: nodeIndexes[edge.to],
-                    distance: edge.kind && edge.kind !== "prerequisite" ? 86 : 68,
-                    strength: Number.isFinite(strength) && strength > 0
-                        ? Math.max(0.35, Math.min(1.5, strength)) : 1
-                }
-            })
-        const minimumSpacing = root.nodeHitSize
-        const resolveCollisions = () => {
-            const collisionBuckets = {}
-            const collisionCells = new Array(count)
-            for (let index = 0; index < count; index++) {
-                const cellX = Math.floor(points[index].x / minimumSpacing)
-                const cellY = Math.floor(points[index].y / minimumSpacing)
-                const key = cellX + "," + cellY
-                if (!collisionBuckets[key]) collisionBuckets[key] = []
-                collisionBuckets[key].push(index)
-                collisionCells[index] = { x: cellX, y: cellY }
-            }
-            for (let first = 0; first < count; first++) {
-                const cell = collisionCells[first]
-                for (let x = cell.x - 1; x <= cell.x + 1; x++) {
-                    for (let y = cell.y - 1; y <= cell.y + 1; y++) {
-                        const neighbors = collisionBuckets[x + "," + y]
-                        if (!neighbors) continue
-                        for (const second of neighbors) {
-                            if (second <= first) continue
-                            const firstPoint = points[first]
-                            const secondPoint = points[second]
-                            let dx = firstPoint.x - secondPoint.x
-                            let dy = firstPoint.y - secondPoint.y
-                            let distance = Math.sqrt(dx * dx + dy * dy)
-                            if (distance >= minimumSpacing) continue
-                            if (distance < 0.01) {
-                                dx = first % 2 ? -1 : 1
-                                dy = 0
-                                distance = 1
-                            }
-                            const push = (minimumSpacing - distance) * 0.7
-                            firstPoint.x = Math.max(28, Math.min(
-                                width - 28, firstPoint.x + dx / distance * push))
-                            firstPoint.y = Math.max(28, Math.min(
-                                height - 28, firstPoint.y + dy / distance * push))
-                            secondPoint.x = Math.max(28, Math.min(
-                                width - 28, secondPoint.x - dx / distance * push))
-                            secondPoint.y = Math.max(28, Math.min(
-                                height - 28, secondPoint.y - dy / distance * push))
-                        }
-                    }
-                }
-            }
-        }
-        for (let iteration = 0; iteration < 24; iteration++) {
-            const forceX = new Array(count).fill(0)
-            const forceY = new Array(count).fill(0)
-            const cellSize = Math.max(64, Math.sqrt(width * height / Math.max(1, count)) * 1.5)
-            const buckets = {}
-            const cells = new Array(count)
-            for (let index = 0; index < count; index++) {
-                const cellX = Math.floor(points[index].x / cellSize)
-                const cellY = Math.floor(points[index].y / cellSize)
-                const key = cellX + "," + cellY
-                if (!buckets[key]) buckets[key] = []
-                buckets[key].push(index)
-                cells[index] = { x: cellX, y: cellY }
-            }
-            for (let first = 0; first < count; first++) {
-                const cell = cells[first]
-                for (let x = cell.x - 1; x <= cell.x + 1; x++) {
-                    for (let y = cell.y - 1; y <= cell.y + 1; y++) {
-                        const neighbors = buckets[x + "," + y]
-                        if (!neighbors) continue
-                        for (const second of neighbors) {
-                            if (second <= first) continue
-                            let dx = points[first].x - points[second].x
-                            let dy = points[first].y - points[second].y
-                            let distance = Math.sqrt(dx * dx + dy * dy)
-                            if (distance < 0.01) {
-                                dx = 0.01
-                                dy = 0
-                                distance = 0.01
-                            }
-                            const repulsion = Math.min(7, 1800 / (distance * distance))
-                            const x = dx / distance * repulsion
-                            const y = dy / distance * repulsion
-                            forceX[first] += x
-                            forceY[first] += y
-                            forceX[second] -= x
-                            forceY[second] -= y
-                        }
-                    }
-                }
-            }
-            for (const link of links) {
-                const from = points[link.from]
-                const to = points[link.to]
-                const dx = to.x - from.x
-                const dy = to.y - from.y
-                const distance = Math.max(0.01, Math.sqrt(dx * dx + dy * dy))
-                const pull = Math.max(-5, Math.min(8, (distance - link.distance) * 0.045))
-                    * link.strength
-                const x = dx / distance * pull
-                const y = dy / distance * pull
-                forceX[link.from] += x
-                forceY[link.from] += y
-                forceX[link.to] -= x
-                forceY[link.to] -= y
-            }
-            for (let index = 0; index < count; index++) {
-                const point = points[index]
-                forceX[index] += (centerX - point.x) * 0.00035
-                forceY[index] += (centerY - point.y) * 0.00035
-                point.x = Math.max(28, Math.min(width - 28, point.x + forceX[index] * 0.6))
-                point.y = Math.max(28, Math.min(height - 28, point.y + forceY[index] * 0.6))
-            }
-            resolveCollisions()
-        }
-
-        positions = pos
-        canvas.requestPaint()
-        scheduleFit()
-    }
-
-    function scheduleFit() {
-        Qt.callLater(() => {
-            if (autoFit) fitGraph()
-        })
     }
 
     function zoomAt(factor, anchorX, anchorY) {
@@ -403,532 +468,647 @@ Item {
     function fitGraph() {
         if (viewport.width <= 0 || viewport.height <= 0) return
         zoom = Math.max(minimumZoom, Math.min(1,
-            (viewport.width - 32) / Math.max(1, canvas.width),
-            (viewport.height - 32) / Math.max(1, canvas.height)))
-        panX = (viewport.width - canvas.width * zoom) / 2
-        panY = (viewport.height - canvas.height * zoom) / 2
+            (viewport.width - 32) / Math.max(1, mapWidth),
+            (viewport.height - 32) / Math.max(1, mapHeight)))
+        panX = (viewport.width - mapWidth * zoom) / 2
+        panY = (viewport.height - mapHeight * zoom) / 2
         autoFit = true
     }
 
-    function scheduleTitleLayout() {
-        if (!titleLayoutTimer.running) titleLayoutTimer.start()
-    }
-
-    function layoutTitles() {
-        const nodes = []
-        const labels = []
-        for (let index = 0; index < nodeRepeater.count; index++) {
-            const item = nodeRepeater.itemAt(index)
-            if (!item) continue
-            item.titlePlaced = false
-            const position = positions[item.modelData.id]
-            if (!position) continue
-
-            const centerX = panX + position.x * zoom
-            const centerY = panY + position.y * zoom
-            const radius = (statusNodeSizes[item.modelData.status] || 8) * zoom / 2
-            if (centerX >= -radius && centerX <= viewport.width + radius
-                    && centerY >= -radius && centerY <= viewport.height + radius) {
-                nodes.push({ id: item.modelData.id, x: centerX, y: centerY, radius: radius })
-            }
-            if (!showNodeTitles || !item.skillTitle.visible
-                    || centerX < 0 || centerX > viewport.width
-                    || centerY < 0 || centerY > viewport.height
-                    || item.skillTitle.width <= 0 || item.skillTitle.height <= 0) continue
-            labels.push({
-                item: item,
-                id: item.modelData.id,
-                x: centerX,
-                y: centerY,
-                radius: radius,
-                width: item.skillTitle.width,
-                height: item.skillTitle.height
-            })
-        }
-        if (!showNodeTitles) return
-
-        labels.sort((first, second) =>
-            Number(second.item.isSelected) - Number(first.item.isSelected)
-            || Number(second.item.isConnected) - Number(first.item.isConnected)
-            || String(first.id).localeCompare(String(second.id)))
-
-        const directions = [
-            { x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 },
-            { x: Math.SQRT1_2, y: Math.SQRT1_2 },
-            { x: Math.SQRT1_2, y: -Math.SQRT1_2 },
-            { x: -Math.SQRT1_2, y: Math.SQRT1_2 },
-            { x: -Math.SQRT1_2, y: -Math.SQRT1_2 }
-        ]
-        const extraSpacing = [0, 24, 48, 80, 120]
-        const placed = []
-        for (const label of labels) {
-            let bestRect = null
-            let bestScore = Infinity
-            for (const direction of directions) {
-                const support = Math.abs(direction.x) * label.width / 2
-                    + Math.abs(direction.y) * label.height / 2
-                for (const extra of extraSpacing) {
-                    const distance = label.radius + 6 + support + extra
-                    const rect = {
-                        x: label.x + direction.x * distance - label.width / 2,
-                        y: label.y + direction.y * distance - label.height / 2,
-                        width: label.width,
-                        height: label.height
-                    }
-                    const overflow = Math.max(0, -rect.x)
-                        + Math.max(0, rect.x + rect.width - viewport.width)
-                        + Math.max(0, -rect.y)
-                        + Math.max(0, rect.y + rect.height - viewport.height)
-                    let score = overflow * 2000 + extra * 1.5
-                    for (const node of nodes) {
-                        if (node.id === label.id) continue
-                        const nearestX = Math.max(rect.x, Math.min(node.x, rect.x + rect.width))
-                        const nearestY = Math.max(rect.y, Math.min(node.y, rect.y + rect.height))
-                        const dx = node.x - nearestX
-                        const dy = node.y - nearestY
-                        const overlap = node.radius - Math.sqrt(dx * dx + dy * dy)
-                        if (overlap > 0) score += 100000 + overlap * 1000
-                    }
-                    for (const previous of placed) {
-                        const overlapX = Math.max(0, Math.min(
-                            rect.x + rect.width, previous.x + previous.width)
-                            - Math.max(rect.x, previous.x))
-                        const overlapY = Math.max(0, Math.min(
-                            rect.y + rect.height, previous.y + previous.height)
-                            - Math.max(rect.y, previous.y))
-                        if (overlapX > 0 && overlapY > 0)
-                            score += 100000 + overlapX * overlapY * 10
-                    }
-                    if (score < bestScore) {
-                        bestScore = score
-                        bestRect = rect
-                    }
-                }
-            }
-            if (!bestRect) continue
-            label.item.titleX = nodeHitSize / 2 + (bestRect.x - label.x) / zoom
-            label.item.titleY = nodeHitSize / 2 + (bestRect.y - label.y) / zoom
-            label.item.titlePlaced = true
-            placed.push(bestRect)
-        }
+    function zoomToBox(x, y, width, height) {
+        if (width < 8 || height < 8 || zoom <= 0) return
+        const factor = Math.min(viewport.width / width, viewport.height / height)
+        const nextZoom = Math.max(minimumZoom, Math.min(maximumZoom, zoom * factor))
+        const actualFactor = nextZoom / zoom
+        panX = (panX - x) * actualFactor
+            + (viewport.width - width * actualFactor) / 2
+        panY = (panY - y) * actualFactor
+            + (viewport.height - height * actualFactor) / 2
+        zoom = nextZoom
+        autoFit = false
     }
 
     Timer {
-        id: titleLayoutTimer
-        interval: 16
-        onTriggered: root.layoutTitles()
+        id: mapRefresh
+        interval: 0
+        onTriggered: if (root.active) root.refresh()
     }
 
-    RowLayout {
-        anchors.fill: parent
-        spacing: 0
+    Connections {
+        target: backend
+        function onContentChanged() { root.scheduleRefresh() }
+        function onProgressChanged() { root.scheduleRefresh() }
+    }
 
-        ColumnLayout {
+    Shortcut {
+        sequences: ["Escape"]
+        context: Qt.ApplicationShortcut
+        enabled: root.active && !!root.selected
+        onActivated: root.selected = null
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 6
+
+        RowLayout {
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 4
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                Layout.topMargin: 12
-                Label {
-                    text: "Skill Map"
-                    font.pixelSize: 22
-                    font.weight: Font.DemiBold
-                    Layout.fillWidth: true
-                }
-                Button {
-                    objectName: "mapOpenLesson"
-                    text: "Open Lesson"
-                    enabled: !!root.selected
-                    opacity: root.selected ? 1 : 0
-                    onClicked: root.openSelectedLesson()
-                    Accessible.name: "Open selected skill lesson"
-                }
-            }
-            GridLayout {
-                columns: parent.width >= 640 ? 3 : 1
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                columnSpacing: 8
-                rowSpacing: 6
-                TextField {
-                    objectName: "mapSearch"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    implicitHeight: 38
-                    topPadding: 8
-                    bottomPadding: 8
-                    font.pixelSize: 12
-                    placeholderText: "Search skills"
-                    placeholderTextColor: root.brandPalette.mutedForeground
-                    text: root.searchText
-                    onTextEdited: root.searchText = text
-                    Accessible.name: "Search skills"
-                }
-                ComboBox {
-                    objectName: "mapCategoryFilter"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    implicitHeight: 38
-                    topPadding: 0
-                    bottomPadding: 0
-                    font.pixelSize: 12
-                    model: root.categories
-                    currentIndex: Math.max(0, root.categories.indexOf(root.categoryFilter))
-                    onActivated: root.categoryFilter = currentText
-                    Accessible.name: "Skill category"
-                }
-                ComboBox {
-                    objectName: "mapDomainFilter"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    implicitHeight: 38
-                    font.pixelSize: 12
-                    model: root.domains
-                    currentIndex: Math.max(0, root.domains.indexOf(root.domainFilter))
-                    onActivated: root.domainFilter = currentText
-                    Accessible.name: "Knowledge domain"
-                }
-            }
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.topMargin: 12
             Label {
-                objectName: "mapResultCount"
+                text: "Skill Map"
+                font.pixelSize: 22
+                font.weight: Font.DemiBold
                 Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                text: root.matchCount + " matching skills + " + root.contextCount + " context skills"
-                font.pixelSize: 11
-                color: root.brandPalette.mutedForeground
             }
-            Item {
+            Button {
+                objectName: "mapNextSkill"
+                visible: !!root.nextSkill
+                enabled: !!root.nextSkill
+                text: root.nextSkill
+                    ? root.nextActionLabel(root.nextSkill) + ": " + root.nextSkill.title : ""
+                Accessible.name: root.nextSkill
+                    ? root.nextActionLabel(root.nextSkill) + " skill: " + root.nextSkill.title : ""
+                onClicked: root.focusNextSkill()
+            }
+            BrandActionButton {
+                objectName: "mapClearFilters"
+                variant: "tertiary"
+                text: "Reset"
+                enabled: root.hasActiveFilters
+                Accessible.name: "Clear Skill Map filters"
+                font.pixelSize: 11
+                onClicked: {
+                    root.searchText = ""
+                    root.categoryFilter = "All categories"
+                    root.domainFilter = "All domains"
+                }
+            }
+            BrandActionButton {
+                objectName: "mapOpenLesson"
+                variant: "primary"
+                text: "Open Lesson"
+                enabled: !!root.selected
+                opacity: root.selected ? 1 : 0
+                onClicked: root.openSelectedLesson()
+                Accessible.name: "Open selected skill lesson"
+            }
+        }
+
+        GridLayout {
+            columns: width >= 480 ? 3 : 1
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            columnSpacing: 8
+            rowSpacing: 6
+            TextField {
+                objectName: "mapSearch"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                Layout.preferredWidth: 0
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                Layout.minimumHeight: 26
-                Layout.preferredHeight: 26
-                Layout.maximumHeight: 26
-                Flow {
-                    anchors.fill: parent
-                    spacing: 6
-                    Repeater {
-                        model: ["mastered", "due", "learning", "available", "locked"]
-                        delegate: Rectangle {
-                            required property string modelData
-                            implicitWidth: legendContent.implicitWidth + 12
-                            implicitHeight: 26
-                            width: implicitWidth
-                            height: implicitHeight
-                            radius: 13
-                            color: root.brandPalette.legendBackground
-                            border.color: root.brandPalette.legendBorder
-                            border.width: 1
-                            RowLayout {
-                                id: legendContent
-                                anchors.fill: parent
-                                anchors.leftMargin: 6
-                                anchors.rightMargin: 6
-                                spacing: 6
-                                Rectangle {
-                                    width: root.statusNodeSizes[modelData]
-                                    height: width
-                                    radius: width / 2
-                                    color: root.statusColors[modelData]
-                                    border.color: root.brandPalette.legendIndicatorBorder
-                                    border.width: modelData === "locked" ? 1 : 0
-                                }
-                                Label {
-                                    text: root.statusLabels[modelData]
-                                    color: root.brandPalette.legendForeground
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                }
-                            }
-                        }
-                    }
-                }
+                implicitHeight: 38
+                topPadding: 8
+                bottomPadding: 8
+                font.pixelSize: 12
+                placeholderText: "Search skills"
+                placeholderTextColor: root.brandPalette.mutedForeground
+                text: root.searchText
+                onTextEdited: root.searchText = text
+                Accessible.name: "Search skills"
+            }
+            ComboBox {
+                objectName: "mapCategoryFilter"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                implicitHeight: 38
+                topPadding: 0
+                bottomPadding: 0
+                font.pixelSize: 12
+                model: root.categories
+                currentIndex: Math.max(0, root.categories.indexOf(root.categoryFilter))
+                onActivated: root.categoryFilter = currentText
+                Accessible.name: "Skill category"
+            }
+            ComboBox {
+                objectName: "mapDomainFilter"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                implicitHeight: 38
+                font.pixelSize: 12
+                model: root.domains
+                currentIndex: Math.max(0, root.domains.indexOf(root.domainFilter))
+                onActivated: root.domainFilter = currentText
+                Accessible.name: "Knowledge domain"
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            spacing: 10
+            Label {
+                objectName: "mapResultCount"
+                text: root.selected
+                    ? "Skill connections from " + root.selected.title
+                        + " highlighted; activate again or press Escape to clear"
+                    : root.hasSearchQuery
+                        ? root.matchCount + " matching skills highlighted; "
+                            + root.visibleNodes.length + " skills shown"
+                    : root.hasActiveFilters
+                        ? root.matchCount + " matching skills; " + root.contextCount
+                            + " prerequisites shown"
+                        : root.graph.nodes.length + " skills; " + root.visibleEdges.length
+                            + " prerequisites"
+                font.pixelSize: 11
+                color: root.brandPalette.mutedForeground
+                elide: Text.ElideRight
+                Layout.fillWidth: true
             }
             Label {
-                visible: root.matchCount === 0
-                text: "No matching skills"
-                font.pixelSize: 12
-                Layout.leftMargin: 16
+                objectName: "mapMasterySummary"
+                text: root.completedCount + " / " + root.graph.nodes.length
+                    + " learned (" + root.statusCounts.due + " due for review, "
+                    + root.overallProgress + "%)"
+                font.pixelSize: 11
+                color: root.statusColors.mastered
             }
-
             Rectangle {
-                id: viewport
-                objectName: "mapViewport"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.margins: 16
-                Layout.topMargin: 4
-                clip: true
-                color: Theme.palette.canvas
-                border.color: root.brandPalette.outline
-                radius: Theme.cardRadius
-                onWidthChanged: {
-                    root.scheduleFit()
-                    root.scheduleTitleLayout()
-                }
-                onHeightChanged: {
-                    root.scheduleFit()
-                    root.scheduleTitleLayout()
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.NoButton
-                    cursorShape: panHandler.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                }
-                DragHandler {
-                    id: panHandler
-                    target: null
-                    property real startX: 0
-                    property real startY: 0
-                    onActiveChanged: if (active) {
-                        startX = root.panX
-                        startY = root.panY
-                        root.autoFit = false
-                    }
-                    onTranslationChanged: if (active) {
-                        root.panX = startX + translation.x
-                        root.panY = startY + translation.y
-                    }
-                }
-                WheelHandler {
-                    target: null
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: event => {
-                        const steps = event.pixelDelta.y
-                            ? event.pixelDelta.y / 40 : event.angleDelta.y / 120
-                        if (steps) root.zoomAt(Math.pow(1.25, steps), event.x, event.y)
-                        event.accepted = true
-                    }
-                }
-
-                Item {
-                    id: graphScene
-                    objectName: "mapScene"
-                    x: root.panX
-                    y: root.panY
-                    width: canvas.width
-                    height: canvas.height
-                    scale: root.zoom
-                    transformOrigin: Item.TopLeft
-
-                Canvas {
-                    id: canvas
-                    objectName: "mapEdgesCanvas"
-                    property color prerequisiteColor: root.brandPalette.connection
-                    property real edgeOpacity: root.showNodeTitles
-                        ? (root.nodesInViewCount <= 20 ? 0.42 : 0.24) : 0.006
-                    property real edgeLineWidth: 0.9 / Math.max(root.zoom, root.minimumZoom)
-                    property real highlightedEdgeLineWidth: 1.5 / Math.max(root.zoom, root.minimumZoom)
-                    onWidthChanged: root.scheduleFit()
-                    onHeightChanged: root.scheduleFit()
-                    onPrerequisiteColorChanged: requestPaint()
-                    onEdgeOpacityChanged: requestPaint()
-                    onEdgeLineWidthChanged: requestPaint()
-                    onHighlightedEdgeLineWidthChanged: requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d")
-                        ctx.reset()
-                        for (const e of root.visibleEdges) {
-                            const a = root.positions[e.from], b = root.positions[e.to]
-                            if (!a || !b) continue
-                            const highlighted = root.selected
-                                && (e.from === root.selected.id || e.to === root.selected.id)
-                            ctx.strokeStyle = highlighted
-                                ? root.brandPalette.accent.toString() : prerequisiteColor.toString()
-                            ctx.globalAlpha = root.selected
-                                ? (highlighted ? 0.9 : 0.002) : edgeOpacity
-                            ctx.lineWidth = highlighted ? highlightedEdgeLineWidth : edgeLineWidth
-                            ctx.beginPath()
-                            ctx.moveTo(a.x, a.y)
-                            ctx.lineTo(b.x, b.y)
-                            ctx.stroke()
-                        }
-                    }
-                }
-
-                Repeater {
-                    id: nodeRepeater
-                    model: root.visibleNodes
-                    onItemAdded: root.scheduleTitleLayout()
-                    delegate: Item {
-                        objectName: "skillNode"
-                        required property var modelData
-                        property alias skillTitle: nodeTitle
-                        property bool titlePlaced: false
-                        property real titleX: 0
-                        property real titleY: 0
-                        x: root.positions[modelData.id]
-                           ? root.positions[modelData.id].x - root.nodeHitSize / 2 : 0
-                        y: root.positions[modelData.id]
-                           ? root.positions[modelData.id].y - root.nodeHitSize / 2 : 0
-                        width: root.nodeHitSize
-                        height: root.nodeHitSize
-                        Accessible.name: modelData.title
-                        Accessible.role: Accessible.Button
-                        readonly property bool isSelected: root.selected
-                            && root.selected.id === modelData.id
-                        readonly property bool isConnected: root.selectedConnectedIds.has(modelData.id)
-                        opacity: !root.selected || isSelected || isConnected ? 1 : 0.2
-                        Rectangle {
-                            objectName: "skillNodeDot"
-                            anchors.centerIn: parent
-                            width: root.statusNodeSizes[modelData.status] || 8
-                            height: width
-                            radius: width / 2
-                            color: modelData.status === "locked"
-                                   ? Theme.palette.canvas
-                                   : (root.statusColors[modelData.status] || root.brandPalette.primary)
-                            border.color: modelData.status === "locked"
-                                          ? root.brandPalette.outline : color
-                            border.width: modelData.status === "locked" ? 1 : 0
-                        }
-                        Label {
-                            id: nodeTitle
-                            objectName: "skillNodeTitle"
-                            x: parent.titlePlaced ? parent.titleX
-                               : root.positions[modelData.id]
-                                 && root.positions[modelData.id].x > canvas.width * 0.72
-                                 ? -width - 8 : root.nodeHitSize / 2 + 5
-                            y: parent.titlePlaced ? parent.titleY
-                               : (parent.height - height / root.zoom) / 2
-                            width: Math.min(180, implicitWidth)
-                            text: modelData.title
-                            visible: root.showNodeTitles || parent.isSelected || parent.isConnected
-                            z: 5
-                            scale: 1 / root.zoom
-                            transformOrigin: Item.TopLeft
-                            wrapMode: Text.Wrap
-                            font.pixelSize: 11
-                            color: root.brandPalette.foreground
-                            padding: 5
-                            background: Rectangle {
-                                color: root.brandPalette.surface
-                                border.color: parent.parent.isSelected || parent.parent.isConnected
-                                    ? root.brandPalette.accent : root.brandPalette.rowDivider
-                                radius: 4
-                            }
-                        }
-                        MouseArea {
-                            id: nodeMouse
-                            objectName: "skillNodeMouseArea"
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.selected = modelData
-                        }
-                        ToolTip.visible: nodeMouse.containsMouse && !nodeTitle.visible
-                        ToolTip.text: modelData.title
-                        ToolTip.delay: 250
-                    }
-                }
-                }
-
+                objectName: "mapMasteryProgress"
+                Layout.preferredWidth: 120
+                Layout.preferredHeight: 7
+                radius: 4
+                color: root.brandPalette.rowDivider
                 Rectangle {
-                    objectName: "mapControls"
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: 12
-                    z: 10
-                    width: mapControlsLayout.implicitWidth + 8
-                    height: 44
-                    radius: Theme.controlRadius
-                    color: Theme.palette.surface
-                    border.color: root.brandPalette.outline
+                    width: parent.width * root.overallProgress / 100
+                    height: parent.height
+                    radius: parent.radius
+                    color: root.statusColors.mastered
+                }
+            }
+        }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        preventStealing: true
-                        cursorShape: Qt.ArrowCursor
-                    }
-
-                    RowLayout {
-                        id: mapControlsLayout
-                        anchors.centerIn: parent
-                        spacing: 2
-                        ToolButton {
-                            objectName: "mapZoomOut"
-                            implicitWidth: 36
-                            implicitHeight: 36
-                            text: "-"
-                            font.pixelSize: 24
-                            enabled: root.zoom > root.minimumZoom
-                            onClicked: root.zoomBy(1 / 1.25)
-                            Accessible.name: "Zoom out"
-                            ToolTip.visible: hovered
-                            ToolTip.text: "Zoom out"
-                        }
-                        Label {
-                            objectName: "mapZoomLevel"
-                            text: Math.round(root.zoom * 100) + "%"
-                            font.pixelSize: 11
-                            Layout.preferredWidth: 40
-                            horizontalAlignment: Text.AlignHCenter
-                        }
-                        ToolButton {
-                            objectName: "mapZoomIn"
-                            implicitWidth: 36
-                            implicitHeight: 36
-                            text: "+"
-                            font.pixelSize: 24
-                            enabled: root.zoom < root.maximumZoom
-                            onClicked: root.zoomBy(1.25)
-                            Accessible.name: "Zoom in"
-                            ToolTip.visible: hovered
-                            ToolTip.text: "Zoom in"
-                        }
-                        ToolButton {
-                            objectName: "mapActualSize"
-                            implicitWidth: 36
-                            implicitHeight: 36
-                            text: "1:1"
-                            font.pixelSize: 12
-                            onClicked: root.zoomBy(1 / root.zoom)
-                            Accessible.name: "Actual size"
-                            ToolTip.visible: hovered
-                            ToolTip.text: "Actual size"
-                        }
-                        ToolButton {
-                            objectName: "mapFit"
-                            implicitWidth: 36
-                            implicitHeight: 36
-                            text: "Fit"
-                            font.pixelSize: 12
-                            onClicked: root.fitGraph()
-                            Accessible.name: "Fit graph"
-                            ToolTip.visible: hovered
-                            ToolTip.text: "Fit graph"
+        Item {
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            implicitHeight: legendFlow.implicitHeight
+            Layout.preferredHeight: implicitHeight
+            Flow {
+                id: legendFlow
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                spacing: 6
+                Repeater {
+                    model: root.statusOrder
+                    delegate: Rectangle {
+                        required property string modelData
+                        implicitWidth: legendContent.implicitWidth + 12
+                        implicitHeight: 26
+                        width: implicitWidth
+                        height: implicitHeight
+                        radius: 13
+                        color: root.brandPalette.mapLegend.background
+                        border.color: root.brandPalette.mapLegend.border
+                        border.width: 1
+                        RowLayout {
+                            id: legendContent
+                            anchors.fill: parent
+                            anchors.leftMargin: 6
+                            anchors.rightMargin: 6
+                            spacing: 6
+                            Rectangle {
+                                width: 10
+                                height: width
+                                radius: width / 2
+                                color: modelData === "locked"
+                                    ? "transparent" : root.statusColors[modelData]
+                                border.color: modelData === "locked"
+                                    ? root.brandPalette.mapLegend.indicatorBorder : color
+                                border.width: modelData === "locked" ? 1 : 0
+                            }
+                            Label {
+                                text: root.statusLabels[modelData]
+                                color: root.brandPalette.mapLegend.foreground
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
                         }
                     }
                 }
             }
         }
 
-        Dialog {
-            id: lessonDialog
-            objectName: "mapLessonDialog"
-            modal: true
-            title: "Lesson: " + (root.selected ? root.selected.title : "")
-            width: Math.min(root.width - 40, 760)
-            height: Math.min(root.height - 40, 680)
-            anchors.centerIn: Overlay.overlay
-            standardButtons: Dialog.Close
-            contentItem: ScrollView {
-                id: sidebarView
-                objectName: "mapLessonDialogScroll"
-                contentWidth: availableWidth
-                clip: true
-                ColumnLayout {
+        Label {
+            visible: root.matchCount === 0
+            text: "No matching skills"
+            font.pixelSize: 12
+            Layout.leftMargin: 16
+        }
+
+        Rectangle {
+            id: viewport
+            objectName: "mapViewport"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: 16
+            Layout.topMargin: 4
+            clip: true
+            color: Theme.palette.canvas
+            border.color: root.brandPalette.outline
+            radius: Theme.cardRadius
+            onWidthChanged: {
+                root.updateGraphLayout()
+                root.scheduleFit()
+            }
+            onHeightChanged: root.scheduleFit()
+
+            MouseArea {
+                id: panArea
+                objectName: "mapPanHandler"
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                hoverEnabled: true
+                preventStealing: true
+                z: 1
+                property real lastX: 0
+                property real lastY: 0
+                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                onPressed: mouse => {
+                    lastX = mouse.x
+                    lastY = mouse.y
+                    root.autoFit = false
+                }
+                onPositionChanged: mouse => {
+                    if (!pressed) return
+                    root.panX += mouse.x - lastX
+                    root.panY += mouse.y - lastY
+                    lastX = mouse.x
+                    lastY = mouse.y
+                }
+            }
+            WheelHandler {
+                target: null
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: event => {
+                    const steps = event.pixelDelta.y
+                        ? event.pixelDelta.y / 40 : event.angleDelta.y / 120
+                    if (steps) root.zoomAt(Math.pow(1.25, steps), event.x, event.y)
+                    event.accepted = true
+                }
+            }
+            MouseArea {
+                id: boxZoomArea
+                objectName: "mapBoxZoomHandler"
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                preventStealing: true
+                z: 3
+                onPressed: mouse => {
+                    if (!(mouse.modifiers & Qt.ShiftModifier)) {
+                        mouse.accepted = false
+                        return
+                    }
+                    root.boxZooming = true
+                    root.boxZoomStart = Qt.point(mouse.x, mouse.y)
+                    root.boxZoomEnd = root.boxZoomStart
+                    root.autoFit = false
+                }
+                onPositionChanged: mouse => {
+                    if (root.boxZooming)
+                        root.boxZoomEnd = Qt.point(mouse.x, mouse.y)
+                }
+                onReleased: mouse => {
+                    if (!root.boxZooming) return
+                    root.boxZoomEnd = Qt.point(mouse.x, mouse.y)
+                    const x = Math.min(root.boxZoomStart.x, root.boxZoomEnd.x)
+                    const y = Math.min(root.boxZoomStart.y, root.boxZoomEnd.y)
+                    root.zoomToBox(
+                        x, y,
+                        Math.abs(root.boxZoomEnd.x - root.boxZoomStart.x),
+                        Math.abs(root.boxZoomEnd.y - root.boxZoomStart.y))
+                    root.boxZooming = false
+                }
+                onCanceled: root.boxZooming = false
+            }
+            Rectangle {
+                objectName: "mapZoomBox"
+                visible: root.boxZooming
+                x: Math.min(root.boxZoomStart.x, root.boxZoomEnd.x)
+                y: Math.min(root.boxZoomStart.y, root.boxZoomEnd.y)
+                width: Math.abs(root.boxZoomEnd.x - root.boxZoomStart.x)
+                height: Math.abs(root.boxZoomEnd.y - root.boxZoomStart.y)
+                color: Theme.accentOverlay(0.12)
+                border.color: root.brandPalette.accent
+                border.width: 1
+                z: 4
+            }
+            Canvas {
+                id: edgeCanvas
+                objectName: "mapEdgesCanvas"
+                anchors.fill: parent
+                z: 0
+                property color prerequisiteColor: root.brandPalette.connection
+                onPrerequisiteColorChanged: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    for (let edgeIndex = 0; edgeIndex < root.displayedEdges.length; edgeIndex++) {
+                        const edge = root.displayedEdges[edgeIndex]
+                        const from = root.positions[edge.from]
+                        const to = root.positions[edge.to]
+                        if (!from || !to) continue
+                        const highlighted = !!root.selected
+                        ctx.strokeStyle = highlighted
+                            ? root.brandPalette.accent.toString()
+                            : prerequisiteColor.toString()
+                        ctx.globalAlpha = highlighted
+                            ? 0.72 : root.zoom >= root.connectionRevealZoom ? 0.22 : 0.08
+                        ctx.lineWidth = highlighted ? 1.5 : 1
+                        ctx.lineCap = "round"
+                        ctx.lineJoin = "round"
+                        const startCenterX = from.x + root.nodeCardWidth / 2
+                        const startCenterY = from.y + root.nodeCardHeight / 2
+                        const endCenterX = to.x + root.nodeCardWidth / 2
+                        const endCenterY = to.y + root.nodeCardHeight / 2
+                        const dx = endCenterX - startCenterX
+                        const dy = endCenterY - startCenterY
+                        const boundaryScale = Math.sqrt(
+                            Math.pow(dx / (root.nodeCardWidth / 2), 2)
+                            + Math.pow(dy / (root.nodeCardHeight / 2), 2))
+                        if (!boundaryScale) continue
+                        const startX = root.panX
+                            + (startCenterX + dx / boundaryScale) * root.zoom
+                        const startY = root.panY
+                            + (startCenterY + dy / boundaryScale) * root.zoom
+                        const endX = root.panX
+                            + (endCenterX - dx / boundaryScale) * root.zoom
+                        const endY = root.panY
+                            + (endCenterY - dy / boundaryScale) * root.zoom
+                        const curveDistance = Math.hypot(endX - startX, endY - startY)
+                        if (!curveDistance) continue
+                        const normalX = -(endY - startY) / curveDistance
+                        const normalY = (endX - startX) / curveDistance
+                        const curveOffset = Math.min(24, curveDistance * 0.12)
+                            * (edgeIndex % 2 ? -1 : 1)
+                        const control1X = startX + (endX - startX) * 0.35
+                            + normalX * curveOffset
+                        const control1Y = startY + (endY - startY) * 0.35
+                            + normalY * curveOffset
+                        const control2X = startX + (endX - startX) * 0.65
+                            + normalX * curveOffset
+                        const control2Y = startY + (endY - startY) * 0.65
+                            + normalY * curveOffset
+                        ctx.beginPath()
+                        ctx.moveTo(startX, startY)
+                        ctx.bezierCurveTo(
+                            control1X, control1Y, control2X, control2Y, endX, endY)
+                        ctx.stroke()
+                        if (root.zoom < root.connectionRevealZoom && !highlighted) continue
+                        const angle = Math.atan2(endY - control2Y, endX - control2X)
+                        const arrowSize = highlighted ? 5 : 4
+                        ctx.beginPath()
+                        ctx.moveTo(endX, endY)
+                        ctx.lineTo(
+                            endX - arrowSize * Math.cos(angle - Math.PI / 6),
+                            endY - arrowSize * Math.sin(angle - Math.PI / 6))
+                        ctx.lineTo(
+                            endX - arrowSize * Math.cos(angle + Math.PI / 6),
+                            endY - arrowSize * Math.sin(angle + Math.PI / 6))
+                        ctx.closePath()
+                        ctx.fillStyle = ctx.strokeStyle
+                        ctx.fill()
+                    }
+                }
+            }
+            Item {
+                id: graphScene
+                objectName: "mapScene"
+                x: root.panX
+                y: root.panY
+                width: root.mapWidth
+                height: root.mapHeight
+                scale: root.zoom
+                transformOrigin: Item.TopLeft
+                z: 2
+
+                Repeater {
+                    id: nodeRepeater
+                    objectName: "mapNodeRepeater"
+                    model: root.visibleNodes
+                    delegate: Loader {
+                        id: skillNodeLoader
+                        required property var modelData
+                        required property int index
+                        property var skillData: modelData
+                        property int skillIndex: index
+                        x: root.positions[modelData.id]
+                            ? root.positions[modelData.id].x : 0
+                        y: root.positions[modelData.id]
+                            ? root.positions[modelData.id].y : 0
+                        width: root.nodeCardWidth
+                        height: root.nodeCardHeight
+                        asynchronous: root.visibleNodes.length > 200
+                        sourceComponent: skillNodeButtonComponent
+                        onLoaded: {
+                            if (root.pendingFocusNodeId === item.skillData.id) {
+                                item.forceActiveFocus()
+                                root.pendingFocusNodeId = ""
+                            }
+                        }
+                    }
+                }
+
+                Component {
+                    id: skillNodeButtonComponent
+                    Button {
+                        id: skillNode
+                        property var skillData: parent.skillData
+                        property int skillIndex: parent.skillIndex
+                        objectName: "skillNode"
+                        anchors.fill: parent
+                        Accessible.role: Accessible.Button
+                        Accessible.name: root.accessibleSkillName(skillData)
+                        Accessible.description: "Activate to highlight this skill and its directly connected prerequisite skills."
+                        readonly property bool isSelected: !!root.selected
+                            && root.selected.id === skillData.id
+                        readonly property string relationLevel:
+                            root.relationLevels[skillData.id] || ""
+                        readonly property bool searchMatch:
+                            root.searchMatchIds.has(skillData.id)
+                        opacity: root.hasSearchQuery && !searchMatch ? 0.2
+                            : root.selected && !relationLevel ? 0.18 : 1
+                        onClicked: {
+                            if (root.selected && root.selected.id === skillData.id)
+                                root.selected = null
+                            else
+                                root.selected = skillData
+                        }
+                        Keys.onLeftPressed: event => {
+                            root.focusNode(root.visibleNodes[Math.max(0, skillIndex - 1)].id)
+                            event.accepted = true
+                        }
+                        Keys.onRightPressed: event => {
+                            root.focusNode(root.visibleNodes[
+                                Math.min(root.visibleNodes.length - 1, skillIndex + 1)].id)
+                            event.accepted = true
+                        }
+                        Keys.onUpPressed: event => {
+                            root.focusNode(root.visibleNodes[
+                                Math.max(0, skillIndex - root.gridColumns)].id)
+                            event.accepted = true
+                        }
+                        Keys.onDownPressed: event => {
+                            root.focusNode(root.visibleNodes[
+                                Math.min(root.visibleNodes.length - 1,
+                                    skillIndex + root.gridColumns)].id)
+                            event.accepted = true
+                        }
+                        background: Rectangle {
+                            radius: height / 2
+                            color: skillNode.relationLevel
+                                === "selected" ? root.brandPalette.primary
+                                : skillNode.relationLevel === "connected"
+                                    ? root.brandPalette.controlSurface
+                                : skillData.status === "locked"
+                                    ? root.brandPalette.controlSurface
+                                    : root.statusColors[skillData.status]
+                            border.color: skillNode.activeFocus
+                                ? root.brandPalette.accent
+                                : skillNode.relationLevel === "selected"
+                                    ? Theme.overlay(0.18)
+                                    : skillNode.relationLevel === "connected"
+                                        ? root.brandPalette.outline
+                                        : skillData.status === "locked"
+                                            ? root.brandPalette.outline
+                                            : root.statusColors[skillData.status]
+                            border.width: skillNode.activeFocus ? 2 : 1
+                        }
+                        contentItem: ColumnLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            anchors.topMargin: 5
+                            anchors.bottomMargin: 5
+                            spacing: 1
+                            Label {
+                                objectName: "skillNodeTitle"
+                                text: skillData.title
+                                color: skillNode.relationLevel === "selected"
+                                    ? root.brandPalette.onPrimary
+                                    : skillNode.relationLevel === "connected"
+                                        ? root.brandPalette.foreground
+                                    : skillData.status === "locked"
+                                        ? root.brandPalette.foreground : root.brandPalette.onPrimary
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                maximumLineCount: 2
+                                wrapMode: Text.Wrap
+                                elide: Text.ElideRight
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                objectName: "mapControls"
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 12
+                z: 10
+                width: mapControlsLayout.implicitWidth + 8
+                height: 44
+                radius: Theme.controlRadius
+                color: Theme.palette.surface
+                border.color: root.brandPalette.outline
+                MouseArea {
+                    anchors.fill: parent
+                    preventStealing: true
+                    cursorShape: Qt.ArrowCursor
+                }
+                RowLayout {
+                    id: mapControlsLayout
+                    anchors.centerIn: parent
+                    spacing: 2
+                    ToolButton {
+                        objectName: "mapZoomOut"
+                        implicitWidth: 36
+                        implicitHeight: 36
+                        text: "-"
+                        font.pixelSize: 24
+                        enabled: root.zoom > root.minimumZoom
+                        onClicked: root.zoomBy(1 / 1.25)
+                        Accessible.name: "Zoom out"
+                    }
+                    Label {
+                        objectName: "mapZoomLevel"
+                        text: Math.round(root.zoom * 100) + "%"
+                        font.pixelSize: 11
+                        Layout.preferredWidth: 40
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                    ToolButton {
+                        objectName: "mapZoomIn"
+                        implicitWidth: 36
+                        implicitHeight: 36
+                        text: "+"
+                        font.pixelSize: 24
+                        enabled: root.zoom < root.maximumZoom
+                        onClicked: root.zoomBy(1.25)
+                        Accessible.name: "Zoom in"
+                    }
+                    ToolButton {
+                        objectName: "mapFit"
+                        implicitWidth: 44
+                        implicitHeight: 36
+                        text: "Fit"
+                        font.pixelSize: 12
+                        onClicked: root.fitGraph()
+                        Accessible.name: "Fit Skill Map"
+                    }
+                    Label {
+                        text: "Shift-drag to zoom"
+                        color: root.brandPalette.mutedForeground
+                        font.pixelSize: 10
+                        leftPadding: 6
+                        rightPadding: 6
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: lessonDialog
+        objectName: "mapLessonDialog"
+        modal: true
+        title: "Lesson: " + (root.selected ? root.selected.title : "")
+        width: Math.min(root.width - 40, 760)
+        height: Math.min(root.height - 40, 680)
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Close
+        contentItem: ScrollView {
+            id: sidebarView
+            objectName: "mapLessonDialogScroll"
+            contentWidth: availableWidth
+            clip: true
+            ColumnLayout {
                 width: sidebarView.availableWidth
                 spacing: 10
-                Label { visible: !!root.selected; text: root.selected ? "Area: " + root.selected.category : ""; color: root.brandPalette.mutedForeground; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Label {
+                    visible: !!root.selected
+                    text: root.selected ? "Area: " + root.selected.category : ""
+                    color: root.brandPalette.mutedForeground
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
                 Label {
                     visible: !!root.selected
                     text: root.selected ? "Domains: " + (root.selected.domains || []).join(", ") : ""
@@ -936,12 +1116,23 @@ Item {
                     Layout.fillWidth: true
                     color: root.brandPalette.mutedForeground
                 }
-                Label { visible: !!root.selected; text: root.selected ? "Status: " + root.statusLabels[root.selected.status] : "" }
-                Label { visible: !!root.selected; text: root.selected ? "Repetitions: " + root.selected.reps : ""; color: root.brandPalette.mutedForeground }
+                Label {
+                    visible: !!root.selected
+                    text: root.selected
+                        ? "Status: " + root.statusLabels[root.selected.status] : ""
+                }
+                Label {
+                    visible: !!root.selected
+                    text: root.selected ? "Repetitions: " + root.selected.reps : ""
+                    color: root.brandPalette.mutedForeground
+                }
                 Label {
                     visible: !!(root.selected && root.selected.dueInDays != null)
                     text: root.selected && root.selected.dueInDays != null
-                          ? (root.selected.dueInDays <= 0 ? "Review due now" : "Next review in " + root.selected.dueInDays + " days") : ""
+                        ? (root.selected.dueInDays <= 0
+                            ? "Review due now"
+                            : "Next review in " + root.selected.dueInDays + " days")
+                        : ""
                     color: root.brandPalette.mutedForeground
                 }
                 Label {
@@ -964,9 +1155,9 @@ Item {
                 Label {
                     visible: !!root.selected && root.selectedDetails.lesson.length === 0
                     text: root.selected
-                          ? root.selected.definition || root.selected.description
+                        ? root.selected.definition || root.selected.description
                             || "No lesson content is available for this skill."
-                          : ""
+                        : ""
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
                 }
@@ -1012,12 +1203,14 @@ Item {
                     Layout.preferredHeight: 140
                     Accessible.name: "Concept learning reflection"
                 }
-                Button {
+                BrandActionButton {
                     objectName: "saveMapReflection"
+                    variant: "secondary"
                     text: "Save reflection"
                     onClicked: {
                         if (!root.selected) return
-                        const result = backend.saveLearningReflection(root.selected.id, reflectionNotes.text)
+                        const result = backend.saveLearningReflection(
+                            root.selected.id, reflectionNotes.text)
                         root.reflectionMessage = result.error || result.message
                     }
                 }
@@ -1038,10 +1231,18 @@ Item {
                         required property var modelData
                         Layout.fillWidth: true
                         spacing: 2
-                        Label { text: modelData.title; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                        Label { text: modelData.archetype; color: root.brandPalette.mutedForeground; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        Label {
+                            text: modelData.title
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+                        Label {
+                            text: modelData.archetype
+                            color: root.brandPalette.mutedForeground
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
                     }
-                }
                 }
             }
         }

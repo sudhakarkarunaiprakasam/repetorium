@@ -42,6 +42,13 @@ from repetorium.question_levels import (
     question_level,
 )
 
+SUPPORTED_APPEARANCE_THEMES = frozenset({
+    "light", "dark", "paper", "moss", "arctic", "lavender", "sage", "sunrise",
+    "sea-glass", "rose", "sandstone", "ivory", "sepia", "cloud", "aurora",
+    "midnight", "amethyst", "ember", "ocean", "rosewood", "terminal",
+    "graphite", "indigo", "cinder",
+})
+
 
 def report_errors(fallback=None):
     def decorate(method):
@@ -928,8 +935,8 @@ class Backend(QObject):
     def setSetting(self, key: str, value) -> None:
         if key in ADAPTIVE_SETTING_DEFAULTS:
             self.tutor.set_adaptive_setting(key, value)
-        elif key == "theme" and value not in ("dark", "light"):
-            raise ValueError("Choose the light or dark theme.")
+        elif key == "theme" and value not in SUPPORTED_APPEARANCE_THEMES:
+            raise ValueError("Choose a supported appearance theme.")
         elif key == "lessons_per_week_goal" and (
             isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 50
         ):

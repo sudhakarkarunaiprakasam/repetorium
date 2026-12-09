@@ -55,7 +55,31 @@ ApplicationWindow {
     palette.disabled.highlight: brandPalette.rowSurface
     palette.disabled.highlightedText: brandPalette.mutedForeground
 
-    background: Rectangle { color: win.brandPalette.canvas }
+    background: Rectangle {
+        color: win.brandPalette.canvas
+        onColorChanged: texture.requestPaint()
+        Canvas {
+            id: texture
+            anchors.fill: parent
+            visible: win.brandPalette.textureOpacity > 0
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onVisibleChanged: requestPaint()
+            onPaint: {
+                const context = getContext("2d")
+                context.reset()
+                context.fillStyle = win.brandPalette.accent.toString()
+                context.globalAlpha = win.brandPalette.textureOpacity
+                for (let row = 0, y = 16; y < height; row++, y += 36) {
+                    for (let x = 16 + (row % 2) * 18; x < width; x += 36) {
+                        context.beginPath()
+                        context.arc(x, y, 0.7, 0, Math.PI * 2)
+                        context.fill()
+                    }
+                }
+            }
+        }
+    }
 
     function startPractice(mode) {
         page = 1
@@ -279,6 +303,7 @@ ApplicationWindow {
             }
             SettingsPage {
                 active: win.page === 5
+                appearanceTheme: win.theme
                 onThemeChosen: t => win.theme = t
             }
             AboutCreditsPage {}

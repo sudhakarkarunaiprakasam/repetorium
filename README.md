@@ -70,6 +70,26 @@ diagnostics, mock assessments, and concept reflections. Mastery status and XP
 are practice signals, not claims about intelligence or guaranteed long-term
 retention. The app works offline and does not call an AI service.
 
+The Skill Map shows skills in a compact prerequisite network, with a mastery
+summary, status legend, and suggested next skill. Zoom in to reveal prerequisite
+arrows; searching highlights matching skills while keeping the full map visible.
+Category and domain filters retain prerequisite context. Selecting a skill gives
+it a primary treatment, highlights only its directly connected skills, and
+fades the rest. The map shows only arrows attached to the selected skill, using
+lightweight curved connectors with arrowheads aligned to their direction.
+Activate the selection again or press Escape to clear it. Mastery status remains
+available in the theme-aware status legend without hover tooltips. Shift-drag a
+rectangle over the map to zoom into that region. Large maps cluster skills by
+strand and gently pull prerequisite-linked skills closer together; smaller maps
+retain their compact layout. The selected skill's lesson and reflection remain
+available through **Open Lesson**. Choose from 24 palettes in **Settings**,
+including Light, Dark, Paper, and Moss; the additional editor-inspired colors
+and reader-friendly warm neutrals are an initial set to explore. Paper-like
+palettes include only a very subtle texture.
+
+Skill Map state colors are drawn from the active theme's own palette and vary
+by theme. They remain subdued while keeping each state readable and distinct.
+
 ## Build
 
 Builds are host-native: build the Windows executable on Windows and the Linux

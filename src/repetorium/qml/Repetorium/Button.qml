@@ -17,6 +17,8 @@ T.Button {
     horizontalPadding: 14
     spacing: 6
     hoverEnabled: true
+    readonly property string actionVariant: highlighted ? "primary"
+        : flat ? "tertiary" : "secondary"
 
     icon.width: 20
     icon.height: 20
@@ -27,8 +29,9 @@ T.Button {
         display: control.display
 
         icon: control.icon
-        defaultIconColor: control.highlighted ? control.palette.highlightedText
-            : control.flat ? control.palette.accent : control.palette.buttonText
+        defaultIconColor: control.actionVariant === "primary" ? control.palette.highlightedText
+            : control.actionVariant === "tertiary" ? control.palette.accent
+            : control.palette.buttonText
         text: control.text
         font: control.font
         color: defaultIconColor
@@ -37,21 +40,24 @@ T.Button {
     background: Rectangle {
         implicitWidth: 100
         implicitHeight: 32
-        visible: !control.flat || control.down || control.checked
+        visible: control.actionVariant !== "tertiary" || control.down || control.checked
                  || control.highlighted || control.hovered || control.visualFocus
         radius: 6
-        color: control.highlighted ? control.palette.accent
+        color: control.actionVariant === "primary" ? control.palette.accent
             : control.checked ? Color.blend(control.palette.accent, control.palette.button, 0.88)
-            : control.palette.button
+            : control.actionVariant === "tertiary"
+                ? Style.accentOverlay(control.palette, control.down ? 0.14 : 0.08)
+                : control.palette.button
         border.color: control.visualFocus ? control.palette.accent
-            : control.highlighted ? Color.blend(control.palette.accent, "black", 0.82)
-            : control.palette.dark
-        border.width: control.visualFocus ? 2 : 1
+            : control.actionVariant === "primary" ? Color.blend(control.palette.accent, "black", 0.82)
+            : control.actionVariant === "tertiary" ? "transparent" : control.palette.dark
+        border.width: control.visualFocus ? 2
+            : control.actionVariant === "tertiary" ? 0 : 1
 
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
-            color: control.highlighted ? "#ffffff" : control.palette.windowText
+            color: control.actionVariant === "primary" ? "#ffffff" : control.palette.windowText
             opacity: control.down ? 0.12 : control.hovered && control.enabled ? 0.07 : 0
         }
 

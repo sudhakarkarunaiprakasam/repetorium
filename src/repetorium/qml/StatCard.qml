@@ -33,15 +33,6 @@ Pane {
         color: card.brandPalette.surface
         border.color: outlineColor
         border.width: outlineWidth
-
-        Rectangle {
-            width: 4
-            height: 18
-            radius: 2
-            color: card.accentColor
-            x: card.leftPadding - 10
-            y: card.topPadding + 6
-        }
     }
 
     ColumnLayout {
@@ -65,7 +56,7 @@ Pane {
                 visible: card.actionText !== "" && !card.compact
                 text: card.actionText
                 enabled: card.actionEnabled
-                primaryAction: card.actionPrimary
+                variant: card.actionPrimary ? "primary" : "secondary"
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
                 leftPadding: 16
@@ -132,7 +123,7 @@ Pane {
             visible: card.actionText !== "" && card.compact
             text: card.actionText
             enabled: card.actionEnabled
-            primaryAction: card.actionPrimary
+            variant: card.actionPrimary ? "primary" : "secondary"
             font.pixelSize: 12
             font.weight: Font.DemiBold
             topInset: 0

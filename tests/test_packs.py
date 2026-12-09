@@ -112,13 +112,32 @@ def test_format_instructions_download_to_selected_folder(conn, tmp_path):
     instructions = destination / "RepetoriumSkills.MD"
     text = instructions.read_text(encoding="utf-8")
     assert text.startswith("---\nname: repetorium-content-format")
-    assert "Do not invent concepts" in text
+    assert "For source-based packs, do not misrepresent" in text
     assert "Naming skills, lessons, and categories" in text
     assert "Aim for 2-4 words" in text
     assert "concise `snake_case` filename" in text
     assert "- type: ordered_list" in text
     assert "- type: bullet_list" in text
     assert "nonempty YAML list of nonempty strings" in text
+    assert "named `<subjectTitle>_<version>.zip`" in text
+    assert "Tutor-led lessons and requested reading time" in text
+    assert "calm instructor-like voice" in text
+    assert "does **not** currently provide native ordered-list" not in text
+    assert "Up-front choices with the user" in text
+    assert "the user can select answers directly" in text
+    assert "single-choice controls" in text
+    assert "numbered, MCQ-style choices" in text
+    assert "importing or installing the skill file by itself" in text
+    assert "Approximate time per lesson" in text
+    assert "15, 30, or 45 minutes" in text
+    assert "Approximate lesson count" in text
+    assert "20 or 30 lessons" in text
+    assert "Learning design brief" in text
+    assert "preference was user-selected" in text
+    assert "agent recommendation" in text
+    assert "research sources selected by the agent" in text
+    assert "The user need not enumerate skills or prerequisites." in text
+    assert "Treat the user as the learner or commissioning person, not as the subject" in text
     assert "error" in backend.saveKnowledgeInstructions(QUrl.fromLocalFile(str(destination)).toString())
     assert "error" in backend.saveKnowledgeInstructions("https://example.com/instructions.md")
 

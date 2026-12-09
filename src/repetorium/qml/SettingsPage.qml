@@ -2,14 +2,17 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "."
+import "BrandColors.js" as BrandColors
 
 ScrollView {
     id: root
     property bool active: false
+    property string appearanceTheme: "light"
     property var packState: backend.contentPackState()
     property var packPracticeDays: ({})
     property string packMessage: ""
     property string adaptiveMessage: ""
+    onAppearanceThemeChanged: syncAppearanceTheme()
     property int weeklyLessonGoal: Number(backend.getSetting("lessons_per_week_goal", 5))
     property int masteryStreak: Number(backend.getSetting("mastery_streak", 3))
     property real reviewGrowthFactor: Number(backend.getSetting("review_growth_factor", 2.5))
@@ -18,6 +21,7 @@ ScrollView {
     property int mixedQuizEvery: Number(backend.getSetting("mixed_quiz_every", 8))
     property int mixedQuizSize: Number(backend.getSetting("mixed_quiz_size", 5))
     readonly property var brandPalette: Theme.palette
+    readonly property var themeOptions: BrandColors.themeOptions
     readonly property var reviewGrowthFactors: [1.5, 1.75, 2, 2.25, 2.5, 2.75, 3]
     readonly property var weekdayLabels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     readonly property var weekdayNames: [
@@ -30,6 +34,13 @@ ScrollView {
     )
     signal themeChosen(string theme)
     contentWidth: availableWidth
+
+    function syncAppearanceTheme() {
+        if (!themeSelector) return
+        themeSelector.currentIndex = Math.max(0, themeSelector.indexOfValue(appearanceTheme))
+    }
+
+    Component.onCompleted: syncAppearanceTheme()
 
     Connections {
         target: backend
@@ -153,13 +164,18 @@ ScrollView {
             visible: settingsTabs.currentIndex === 0
             Layout.leftMargin: 32
             spacing: 16
-            Label { text: "Dark theme"; Layout.preferredWidth: 200 }
-            Switch {
-                checked: backend.getSetting("theme", "light") !== "light"
-                onToggled: {
-                    const t = checked ? "dark" : "light"
-                    backend.setSetting("theme", t)
-                    root.themeChosen(t)
+            Label { text: "Appearance theme"; Layout.preferredWidth: 200 }
+            ComboBox {
+                id: themeSelector
+                objectName: "themeSetting"
+                Layout.preferredWidth: 220
+                model: root.themeOptions
+                textRole: "label"
+                valueRole: "value"
+                onActivated: {
+                    const selectedTheme = currentValue
+                    backend.setSetting("theme", selectedTheme)
+                    root.themeChosen(selectedTheme)
                 }
             }
         }

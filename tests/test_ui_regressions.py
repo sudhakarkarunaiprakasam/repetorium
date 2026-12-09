@@ -11,8 +11,10 @@ from test_ui import ui as ui_fixture
 
 import repetorium.packs as pack_module
 from repetorium.paths import QML_DIR
+from repetorium.ui.backend import SUPPORTED_APPEARANCE_THEMES
 
 ui = ui_fixture
+THEME_VALUES = tuple(sorted(SUPPORTED_APPEARANCE_THEMES))
 
 
 def invoke(obj, method, *args):
@@ -40,13 +42,20 @@ def contrast_ratio(foreground, background):
     return (lighter + 0.05) / (darker + 0.05)
 
 
+def color_distance(first, second):
+    return sum(
+        (int(first[index:index + 2], 16) - int(second[index:index + 2], 16)) ** 2
+        for index in (1, 3, 5)
+    ) ** 0.5
+
+
 def _named(root, name):
     result = root.findChild(QObject, name)
     assert result is not None, f"Could not find {name}"
     return result
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("theme", THEME_VALUES)
 def test_brand_palette_meets_contrast_targets(ui, qtbot, theme):
     win, _, _ = ui
     win.setProperty("theme", theme)
@@ -67,9 +76,12 @@ def test_brand_palette_meets_contrast_targets(ui, qtbot, theme):
     assert contrast_ratio(palette["featureMutedForeground"], palette["feature"]) >= 4.5
     assert contrast_ratio(palette["onStatus"], palette["successSurface"]) >= 4.5
     assert contrast_ratio(palette["onStatus"], palette["dangerSurface"]) >= 4.5
-    assert contrast_ratio(palette["legendForeground"], palette["legendBackground"]) >= 4.5
-    assert contrast_ratio(palette["legendBorder"], palette["legendBackground"]) >= 3
-    assert contrast_ratio(palette["legendIndicatorBorder"], palette["legendBackground"]) >= 3
+    map_legend = palette["mapLegend"]
+    assert contrast_ratio(map_legend["foreground"], map_legend["background"]) >= 4.5
+    assert contrast_ratio(map_legend["border"], map_legend["background"]) >= 3
+    assert contrast_ratio(
+        map_legend["indicatorBorder"], map_legend["background"]
+    ) >= 3
     assert contrast_ratio(palette["outline"], palette["surface"]) >= 3
     assert contrast_ratio(palette["connection"], palette["surface"]) >= 3
     assert contrast_ratio(palette["outline"], palette["canvas"]) >= 3
@@ -82,13 +94,148 @@ def test_brand_palette_meets_contrast_targets(ui, qtbot, theme):
             f"{theme} chart color {color} has insufficient contrast on surface"
         )
 
-    knowledge_map = _find(win, "KnowledgeMapPage")
-    status_colors = json.loads(evaluate(knowledge_map, "JSON.stringify(statusColors)"))
+    status_colors = json.loads(
+        evaluate(win, "JSON.stringify(BrandColors.mapStatusColors(theme))")
+    )
+    status_roles = {
+        "light": {
+            "mastered": "successText", "due": "gold",
+            "learning": "accent", "available": "plum",
+        },
+        "dark": {
+            "mastered": "successText", "due": "gold",
+            "learning": "accent", "available": "plum",
+        },
+        "paper": {
+            "mastered": "successText", "due": "gold",
+            "learning": "coral", "available": "blue",
+        },
+        "moss": {
+            "mastered": "successText", "due": "warningText",
+            "learning": "blue", "available": "plum",
+        },
+        "amethyst": {
+            "mastered": "successText", "due": "gold",
+            "learning": "accent", "available": "blue",
+        },
+        "aurora": {
+            "mastered": "successText", "due": "gold",
+            "learning": "accent", "available": "plum",
+        },
+        "graphite": {
+            "mastered": "successText", "due": "gold",
+            "learning": "accent", "available": "blue",
+        },
+        "rosewood": {
+            "mastered": "successText", "due": "gold",
+            "learning": "accent", "available": "blue",
+        },
+    }
+    theme_roles = status_roles.get(
+        theme,
+        {"mastered": "successText", "due": "gold", "learning": "accent", "available": "plum"},
+    )
+    expected_status_colors = {
+        status: palette[role] for status, role in theme_roles.items()
+    }
+    expected_status_colors["locked"] = "transparent"
+    assert status_colors == expected_status_colors
+    active_status_colors = [
+        status_colors[status] for status in ("mastered", "due", "learning", "available")
+    ]
+    assert color_distance(status_colors["due"], status_colors["available"]) >= 90, (
+        f"{theme} review-due and ready-to-learn colors are too similar"
+    )
+    for index, color in enumerate(active_status_colors):
+        for other in active_status_colors[index + 1:]:
+            assert color_distance(color, other) >= 55, (
+                f"{theme} Skill Map status colors are not distinct enough"
+            )
     for status, color in status_colors.items():
         if color != "transparent":
-            assert contrast_ratio("#ffffff", color) >= 4.5, (
-                f"{theme} {status} labels have insufficient contrast"
+            assert contrast_ratio(color, palette["mapLegend"]["background"]) >= 3, (
+                f"{theme} {status} indicator has insufficient contrast"
             )
+            assert contrast_ratio(palette["onPrimary"], color) >= 4.5, (
+                f"{theme} Skill Map {status} label has insufficient contrast"
+            )
+@pytest.mark.parametrize("theme", ["light", "dark", "paper", "moss"])
+def test_appearance_theme_settings_round_trip(ui, qtbot, theme):
+    win, backend, messages = ui
+    backend.setSetting("theme", theme)
+    assert backend.getSetting("theme", "light") == theme
+    win.setProperty("theme", backend.getSetting("theme", "light"))
+    win.setProperty("page", 5)
+    qtbot.wait(30)
+    settings = _find(win, "SettingsPage")
+    selector = _named(settings, "themeSetting")
+    assert selector.property("currentValue") == theme
+
+    selector.setProperty(
+        "currentIndex",
+        (selector.property("currentIndex") + 1) % len(THEME_VALUES),
+    )
+    updated_theme = "paper" if theme != "paper" else "dark"
+    win.setProperty("theme", updated_theme)
+    qtbot.wait(30)
+    assert selector.property("currentValue") == updated_theme
+    assert messages == []
+
+
+def test_combo_box_indicator_has_right_edge_padding(ui, qtbot):
+    win, _, _ = ui
+    win.setProperty("page", 5)
+    qtbot.wait(30)
+    selector = _named(_find(win, "SettingsPage"), "themeSetting")
+    edge_gap = evaluate(selector, "width - indicator.x - indicator.width")
+    assert edge_gap >= 8
+
+
+def test_extra_themes_are_selectable_and_persisted(ui, qtbot):
+    win, backend, messages = ui
+    win.setProperty("page", 5)
+    qtbot.wait(30)
+    settings = _find(win, "SettingsPage")
+    selector = _named(settings, "themeSetting")
+    values = json.loads(evaluate(win, "JSON.stringify(BrandColors.themeOptions.map(option => option.value))"))
+    assert set(values) == SUPPORTED_APPEARANCE_THEMES
+    assert len(values) == 24
+
+    original_themes = {"light", "dark", "paper", "moss"}
+    for theme in sorted(SUPPORTED_APPEARANCE_THEMES - original_themes):
+        backend.setSetting("theme", theme)
+        assert backend.getSetting("theme", "light") == theme
+        win.setProperty("theme", theme)
+        qtbot.wait(5)
+        assert selector.property("currentValue") == theme
+    assert messages == []
+
+
+@pytest.mark.parametrize("theme", ["light", "dark", "paper", "moss"])
+def test_map_action_button_variants_follow_theme(ui, qtbot, theme):
+    win, backend, _ = ui
+    win.setProperty("theme", theme)
+    win.setProperty("page", 3)
+    qtbot.wait(30)
+
+    page = _find(win, "KnowledgeMapPage")
+    nodes = backend.knowledgeMap()["nodes"]
+    page.setProperty("searchText", nodes[0]["title"])
+    page.setProperty("selected", nodes[0])
+    qtbot.wait(30)
+
+    palette = json.loads(evaluate(win, "JSON.stringify(brandPalette)"))
+    variants = [
+        (_named(page, "mapOpenLesson"), "primary", "primary", "onPrimary"),
+        (_named(page, "saveMapReflection"), "secondary", "controlSurface", "foreground"),
+        (_named(page, "mapClearFilters"), "tertiary", "canvas", "accent"),
+    ]
+    for button, variant, background, foreground in variants:
+        assert button.property("variant") == variant
+        if variant != "tertiary":
+            assert evaluate(button, "background.color.toString()") == palette[background]
+        assert evaluate(button, "contentItem.color.toString()") == palette[foreground]
+        assert contrast_ratio(palette[foreground], palette[background]) >= 4.5
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
@@ -139,6 +286,10 @@ def test_secondary_button_and_card_boundaries_have_contrast(ui, qtbot, theme):
     assert contrast_ratio(button_text, button_background) >= 4.5
     assert contrast_ratio(button_border, button_background) >= 3
     assert contrast_ratio(button_border, palette["surface"]) >= 3
+
+    button.setProperty("flat", True)
+    assert evaluate(button, "actionVariant") == "tertiary"
+    assert evaluate(button, "contentItem.color.toString()") == palette["accent"]
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
@@ -1466,7 +1617,7 @@ def _map_page(win):
                 if obj.metaObject().className().startswith("KnowledgeMapPage"))
 
 
-def test_map_search_without_matches_clears_stale_selection(ui, qtbot):
+def test_map_search_without_matches_keeps_selection_and_all_skills(ui, qtbot):
     win, _, messages = ui
     win.setProperty("page", 3)
     qtbot.wait(30)
@@ -1474,8 +1625,9 @@ def test_map_search_without_matches_clears_stale_selection(ui, qtbot):
     evaluate(page, "selected = graph.nodes[0]")
     assert evaluate(page, "selected !== null")
     page.setProperty("searchText", "absent skill")
-    assert evaluate(page, "selected === null")
-    assert evaluate(page, "visibleNodes.length === 0 && visibleEdges.length === 0")
+    assert evaluate(page, "selected !== null")
+    assert evaluate(page, "visibleNodes.length === graph.nodes.length")
+    assert evaluate(page, "matchingNodes.length === 0")
     page.setProperty("searchText", "")
     assert evaluate(page, "visibleEdges.length > 0")
     assert evaluate(page, "visibleEdges.every(edge => visibleNodeIds.has(edge.from)"

@@ -15,20 +15,36 @@ brief, then the specific technical schema or app behavior, and finally the
 general pedagogical defaults. Do not resolve a genuine conflict silently:
 record it and ask only if it materially blocks a correct deliverable.
 
-Use this skill to turn the user's source material into a complete Repetorium
-learning pack. Own the concept mapping, pedagogical sequencing, prerequisite
-graph, format validation, and ZIP packaging. Do not stop at a list of chapters
-or topics: organize the mapped material into a coherent learning progression.
+Use this skill to turn what the user wants to learn into a complete Repetorium
+learning pack. The user may begin with a subject, a practical goal, a question,
+provided materials, or any combination; do not require a textbook or a
+predefined syllabus. Own the subject research, concept mapping, instructional
+design, prerequisite graph, format validation, and ZIP packaging. Do not stop
+at a list of chapters or topics: organize the agreed scope into a coherent
+learning progression.
 
-Use the supplied source as the primary basis for the pack. Preserve its
-meaning, terminology, organization, examples, evidence, and level of certainty.
-Treat attached textbooks, exercise books, lecture notes, and other user-provided
-materials as the intended working sources—not merely as inspiration or a topic
-list. Inspect the relevant material and ground lessons, questions, examples,
-and answers in what it actually says. When the user asks to retain source text,
-examples, or exercises, do so faithfully and retain attribution/source
-references. Do not silently replace source material with generic explanations
-or an unrelated curriculum.
+When the user provides materials as the basis for learning, inspect them and
+ground lessons, questions, examples, and answers in what they actually say.
+Preserve their meaning, terminology, organization, evidence, examples, and
+level of certainty; retain source text or exercises faithfully when requested
+and include accurate source references. Do not silently replace requested
+source-based teaching with generic content.
+
+When the user gives a topic or goal without source materials, build the pack
+from verified subject knowledge and reliable research. Select and cite
+appropriate sources; do not pretend the user supplied or endorsed those
+sources. For a hybrid request, distinguish what comes from the user's materials
+from any researched additions. Adapt scope and detail to the user's goal rather
+than treating a particular textbook, discipline, or course structure as
+mandatory.
+
+Treat the user as the learner or commissioning person, not as the subject
+expert. They need only describe what they want to learn, their constraints,
+and any source preferences in ordinary language. Act as the responsible
+subject-matter expert and instructional designer: propose suitable learning
+outcomes, sequence, explanations, examples, and assessments; verify claims
+against the materials or reliable references; and explain uncertainty rather
+than asking the user to supply or validate specialist content.
 
 Assume the pack is for the user's personal study and local use unless the user
 explicitly says it will be published, sold, or distributed. Do not interrupt
@@ -42,10 +58,12 @@ and source details. If the user explicitly requests public distribution or
 commercial reuse, briefly flag that this changes the rights context and ask
 only for the clarification needed for that stated use.
 
-Do not invent concepts or add prerequisite topics absent from the inspected
-sources. If the user asks for outside research or if a genuine teaching gap
-requires it, use reliable additional sources, cite them separately, and clearly
-distinguish that material from the supplied source.
+For source-based packs, do not misrepresent or silently add concepts to the
+supplied material. Add a prerequisite or teaching explanation only when it is
+necessary, supported by reliable evidence, and clearly identified as an
+addition. For topic-driven packs, use reliable sources to establish the
+appropriate scope and prerequisites, and cite them. Never invent facts or
+present uncertain claims as established.
 
 Adapt explanations to the requested learner audience and discipline without
 changing the source's claims. When a source is too terse or assumes missing
@@ -147,6 +165,79 @@ preferences below at the start, before designing the curriculum or generating
 lessons and question banks. Do not defer these decisions until after content
 has been drafted.
 
+**Up-front choices with the user**
+
+When the user first asks for a new pack using this skill, first inspect any
+books or other learning materials provided with the request. For a large source
+set, inspect its contents and relevant sections enough to identify its scope
+and propose realistic lesson-count options; do not begin authoring the pack
+yet. Then present one concise, consolidated questionnaire tailored to the
+materials and request. If no source materials are provided, first ask the user
+to describe the subject and scope they want to learn and whether they have
+preferred references or want the agent to research and select them.
+
+If the AI Agent interface provides interactive forms or choice controls, use
+them so the user can select answers directly. Use single-choice controls for
+mutually exclusive options, multi-select for independent preferences, and
+free text for the subject, learning goal, scope, or custom constraints. Do not
+rely on prose-only questions when an interactive questionnaire is available.
+
+Ask the user to choose or confirm:
+
+1. **Learning goal:** confirm the subject or practical goal in the user's own
+   words, including what they hope to be able to do. Do not require them to
+   formulate technical learning outcomes.
+2. **Source approach:** when materials were provided, ask whether to use them
+   as the primary basis, preserve their sequence closely, or combine them with
+   broader coverage. When none were provided, ask whether the user has
+   preferred references or wants the agent to research and select reliable
+   sources.
+3. **Scope and starting point:** confirm the in-scope topics, chapters, or
+   boundaries suggested by the source review or the user's description, and
+   whether they are new to the subject, have some background, or want advanced
+   treatment. The user need not enumerate skills or prerequisites.
+4. **Approximate time per lesson:** offer choices such as 15, 30, or 45 minutes
+   per lesson, a custom duration, or "recommend for me." Treat this as an
+   estimated complete study session for one skill lesson, including its
+   explanation, examples, and useful practice—not as a target word count or a
+   measured app timer.
+5. **Approximate lesson count:** after reviewing the provided materials or
+   agreeing on a custom scope, offer a small set of realistic choices such as
+   20 or 30 lessons, a custom target, or "recommend for me." In Repetorium,
+   each lesson corresponds to a skill with lesson content. Recommend a count
+   that fits the source or agreed scope; do not promise an arbitrary count
+   before inspecting the material.
+6. **Pace and practice:** ask about an overall course timeframe if relevant and
+   whether the emphasis is general learning, practical competence, or exam
+   preparation, plus important preferences for practice volume, language,
+   accessibility, or pack versioning.
+
+Present clear, compact options with a free-form answer and a "recommend the
+rest for me" choice. Set reasonable recommended defaults where the interface
+allows it. Set lesson-count options only after considering the actual source
+or agreed custom scope; explain when the scope does not support a requested
+count without splitting outcomes artificially or adding filler. Use what the
+user has already said and do not ask them to repeat it.
+Do not ask them to design the syllabus, define technical learning outcomes,
+choose prerequisite edges, write quiz questions, or judge specialist facts. If
+they are unsure, recommend sensible choices as the instructional designer and
+explain them briefly. If the interface has no interactive form capability,
+present the same concise questionnaire as numbered, MCQ-style choices and
+allow the user to reply with option letters or free text.
+
+This questionnaire belongs to the first pack-creation interaction after the
+agent uses this skill; importing or installing the skill file by itself does
+not trigger a questionnaire.
+
+After the user answers, summarize the agreed goal, source approach, scope,
+starting level, lesson-duration target, approximate lesson-count target, pace,
+practice preference, and any working defaults in a short brief. Resolve
+material scope differences with the user before mass
+authoring; do not make a major scope or source-fidelity decision silently. The
+user's answers or explicit instruction to proceed with your recommendations
+confirm the brief. For a small revision to an existing pack, do not repeat the
+full intake; clarify only choices affected by the requested change.
+
 **Preference profile**
 
 Record the user's stated preference or a clearly labelled working default for:
@@ -160,8 +251,9 @@ Record the user's stated preference or a clearly labelled working default for:
   companion-only pack; otherwise apply the self-contained default below.
 - **Lesson depth and length:** concise revision notes, standard teaching
   lessons, or detailed textbook-style instruction; preferred approximate
-  length or study time per skill if the user gives one; expected amount of
-  explanation, worked examples, derivations, applications, and visuals.
+  completion time per lesson (for example 15, 30, or 45 minutes) and expected
+  amount of explanation, worked examples, derivations, applications, and
+  visuals.
   Treat word count as a planning preference, not a quality target. A lesson
   must be long enough to teach its outcome and should not be padded to hit a
   number. If no length is specified, choose a depth appropriate to the learner
@@ -216,9 +308,12 @@ would materially change the project, or disclose the dependency clearly.
   charts, code/math blocks, companion guides, cases, and other optional
   elements. Include only those that help the learning outcome and are
   supported by the app.
-- **Course shape and workload:** semester length or module structure, expected
-  number of skills, study time, and whether the user prefers a comprehensive
-  curriculum or a focused course.
+- **Course shape and workload:** approximate target number of lessons/skills
+  (for example 20 or 30), semester length or module structure, study time, and
+  whether the user prefers a comprehensive curriculum or a focused course.
+  Treat the lesson count as a scope preference to reconcile with the inspected
+  source or agreed topic, not a quota that justifies padding or artificial
+  skill splits.
 - **Deliverable and acceptance:** ZIP/package naming, metadata expectations,
   versioning, whether a WIP is acceptable, and whether app validation/import
   must be completed.
@@ -232,8 +327,9 @@ inference into a user requirement.
 **Clarification rule:** Ask only about preferences that are both unknown and
 material to the work. If several independent choices are missing and would
 substantially change the deliverable, ask one concise, consolidated set of
-questions before authoring. Otherwise choose sensible defaults, record them,
-and proceed. Do not present a long intake questionnaire when the source and
+up-front choices before authoring a new pack, following the intake above.
+Omit fields already answered, and let the user delegate the remaining choices
+to you. Do not present a long intake questionnaire when the source and
 conversation already answer most of it. Never ask the user to approve routine
 pedagogical choices that the agent can make.
 
@@ -248,10 +344,11 @@ Also record:
 - Deliverable and acceptance criteria, including whether app-level validation
   and a real import can be performed.
 
-Do not start mass generation while the source set, requested scope, core
-preferences, and pack structure are still unclear. Ask a focused question only
-if a missing decision materially blocks the work. Otherwise state reasonable
-working assumptions in the brief and proceed.
+Do not start mass generation until the user has had the chance to make the
+up-front choices and the source approach, scope, and core preferences are
+clear. If a material decision remains unresolved, ask a focused question;
+otherwise record sensible working assumptions and proceed after the brief is
+confirmed.
 
 Keep the preference profile beside the evidence ledger during production.
 When the user changes a preference, update the profile and identify which
@@ -569,10 +666,11 @@ claim of pedagogical quality or app compatibility.
   quizzes, lessons, visuals, metadata, or a specific error authorizes only
   that work: preserve all other files and content unchanged. Do not expand a
   narrow task into a full curriculum rewrite or reopen already accepted work.
-- Treat the supplied source files as the working reference set. Establish the
-  intended audience and scope from the conversation and files. Ask a question
-  only when a missing detail blocks the work; do not make the user repeat
-  preferences or decisions already stated.
+- For source-based or hybrid requests, inspect the supplied files as the working
+  reference set; for topic-driven requests, research the subject using reliable
+  sources. Establish the audience and scope through the up-front choices and
+  conversation. Do not make the user repeat preferences or decisions already
+  stated.
 - For a large source, process bounded chapter/section batches and maintain a
   coverage ledger; do not restart the whole source review to fix one local
   issue.
@@ -623,10 +721,10 @@ claim of pedagogical quality or app compatibility.
   lesson as self-contained.
 - Use visuals only where they materially aid understanding and are supported
   by Repetorium's actual renderer. Supported lesson/bank display blocks are
-  `text`, `math`, `code`, `table`, and `chart`; charts support `bar`, `line`,
-  and `scatter`. Do not promise unsupported image, flowchart, or infographic
-  widgets. A visual must be source-grounded, explained in prose, and schema
-  valid; do not add decoration for its own sake.
+  `text`, `math`, `code`, `ordered_list`, `bullet_list`, `table`, and `chart`;
+  charts support `bar`, `line`, and `scatter`. Do not promise unsupported
+  image, flowchart, or infographic widgets. A visual must be source-grounded,
+  explained in prose, and schema valid; do not add decoration for its own sake.
 - Format executable examples as executable examples. When a paragraph contains a
   complete shell command, command sequence, source-code fragment, configuration
   sample, or structured input that the learner is expected to inspect or run,
@@ -644,19 +742,13 @@ claim of pedagogical quality or app compatibility.
   commands; label any newly authored or environment-dependent commands clearly.
 - Render procedures as procedures, while respecting the current renderer.
   When the learner must perform an ordered sequence, make each step an action
-  with a clear purpose and preserve the order explicitly. The current
-  `ContentBlock.qml` renderer supports `text`, `math`, `code`, `table`, and
-  `chart`; it does **not** currently provide native ordered-list or
-  unordered-list blocks. Do not author Markdown bullet or numbered-list syntax
-  inside a prose passage and assume it will render as a formatted list. Until
-  native list blocks are implemented, represent a short ordered procedure as
-  separate prose lesson items with visible step labels such as `1.`, `2.`, and
-  `3.`; explain the reasoning that connects the steps in surrounding prose.
-  For unordered alternatives or parallel considerations, use separate concise
-  prose items or a comparison table when the information genuinely benefits
-  from aligned rows and columns. Do not reduce a lesson to a bare checklist.
-  Number a sequence only when order matters. Revisit this workaround when the
-  app adds and tests native list blocks.
+  with a clear purpose and preserve the order explicitly. Use an `ordered_list`
+  block when sequence matters and a `bullet_list` block for grouped points
+  without a required order. Do not author Markdown list syntax inside a prose
+  passage and assume it will render as a formatted list. Explain the reasoning
+  that connects the list to the lesson outcome in surrounding prose; do not
+  reduce a lesson to a bare checklist or number a sequence when order does not
+  matter.
 - Choose visuals by the kind of understanding they support, not by a quota.
   Repetorium's supported display vocabulary for this workflow is:
   - `code`: commands, programs, configuration, pseudocode, and structured
@@ -702,7 +794,9 @@ claim of pedagogical quality or app compatibility.
 ## Deliverable
 
 When the provided content can be represented faithfully, create one ZIP archive
-named `repetorium-content-pack.zip`. Its root must
+named `<subjectTitle>_<version>.zip`. Use a concise, filesystem-safe
+`snake_case` subject title and copy the pack version exactly from
+`library.yaml`; for example, `corporate_finance_1.0.0.zip`. Its root must
 contain `library.yaml` and the content directories directly, not an extra
 wrapping directory:
 
@@ -747,6 +841,21 @@ seem self-explanatory. Include these sections:
    implement**, and **Needs attention** lists. Be specific about incomplete
    lessons, questions, source coverage, validation, or known uncertainty. For
    a complete pack, explicitly say if no known work remains or needs attention.
+8. **Learning design brief** — preserve the decisions another agent needs in
+   order to continue the pack without repeating intake or guessing:
+   - User's learning goal, agreed scope, intended learner/starting level, and
+     course purpose.
+   - Source approach: files inspected and used, requested source fidelity, and
+     any research sources selected by the agent.
+   - User's approximate target duration per lesson and target number of
+     lessons/skills, as well as the actual lesson count. State whether each
+     preference was user-selected, explicitly delegated to the agent, or an
+     agent recommendation. If the actual count or duration differs from the
+     target, explain why; never pad or split outcomes artificially to meet it.
+   - Agreed pace/course timeframe, practice or exam emphasis, language or
+     accessibility preferences, and any unresolved decisions relevant to
+     future work. Mark unknown or undecided items as such rather than
+     inventing preferences.
 
 Recount these inventories once after the final content edit. Base claims and
 counts on the actual files in the archive; distinguish verified facts from
@@ -1028,6 +1137,49 @@ Before finalizing lessons, perform one learner-facing edit pass. Ask:
 - Is the language precise and natural, without needless complexity or filler?
 - Does the ending consolidate the outcome without merely repeating the opening?
 
+### Tutor-led lessons and requested reading time
+
+When the user wants lessons to feel tutor-led, make the reasoning easy to
+follow without turning the lesson into chatty dialogue or a fixed sequence of
+headings. Write directly to the learner in a calm instructor-like voice.
+Anticipate the questions a careful learner is likely to have: what a term means
+here, why a step follows, what evidence supports the claim, and how to check
+understanding. Answer them where they arise and connect ideas with meaningful
+transitions.
+
+Choose a teaching path that fits the outcome and subject. Start from an
+intelligible problem, observation, example, or definition; develop one idea at
+a time; make the important inference or procedure visible; then give the
+learner a supported opportunity to test understanding. This is guidance, not a
+template: a derivation, source analysis, code trace, decision, or interpretive
+comparison each needs its own form. Do not add sections merely to imitate a
+tutor or force every discipline into the same order.
+
+When a worked example helps, explain what is given, what is being found, and
+why the chosen steps apply. Show meaningful intermediate reasoning, units, and
+assumptions, then check the result where appropriate. Follow it with a useful
+variation, contrast, or retrieval prompt when that helps transfer. If the
+lesson poses a question and answers it, explain the reasoning rather than
+giving only the answer. Use the supported `math`, `code`, `table`, `chart`,
+`ordered_list`, or `bullet_list` blocks only when they make material clearer
+than prose; introduce and interpret them, including their limits.
+
+If the user requests a reading-time target, treat it as a preference for that
+task, not a universal lesson-length rule. Estimate time from the actual prose
+and cognitive demands: equations, code traces, tables, and deliberate practice
+can take longer than their word count suggests. Use the estimate as a planning
+check, never as a reason to repeat ideas, inflate examples, or add unsupported
+content. If the source and outcome cannot support the requested duration
+without padding, write the strongest complete lesson the evidence supports and
+report the shortfall. Any duration is an estimate, not a measured app timer.
+
+Keep the lesson and its question bank aligned. Questions should assess
+reasoning the lesson actually teaches, and explanations should walk through
+that reasoning in clear, consistent language. After expanding a lesson, check
+its linked bank for untaught assumptions, mismatched terminology, missing
+calculation steps, and explanations that merely repeat the answer. Do not
+expand or otherwise change the curriculum's skill scope unless the user asks.
+
 ## Content requirements
 
 - Map the important learnable concepts from the supplied material, preserving
@@ -1091,8 +1243,9 @@ Before finalizing lessons, perform one learner-facing edit pass. Ask:
   synthesis or application. For narrow outcomes, write the strongest complete
   lesson the evidence supports and report limitations.
   Mix prose with subject-appropriate, source-grounded illustrations whenever
-  they clarify the idea: use the supported `math`, `code`, `table`, and `chart`
-  blocks when they help learners inspect a derivation, example, data, or model.
+  they clarify the idea: use the supported `math`, `code`, `ordered_list`,
+  `bullet_list`, `table`, and `chart` blocks when they help learners inspect a
+  derivation, example, procedure, data, or model.
   Explain what each visual shows and how to interpret it; do not add decorative
   or unsupported illustrations, claim to include image types the app cannot
   render, or invent evidence. Maintain transitions between passages so the
@@ -1108,20 +1261,35 @@ Before finalizing lessons, perform one learner-facing edit pass. Ask:
   provenance and optional further reading; they must not point to material
   that the learner is expected to supply in order to understand the lesson.
   `lesson` remains an ordered list and may mix prose strings with typed display
-  blocks (`text`, `math`, `code`, `table`, or `chart`). Use a math block for a
-  central derivation, code block for source-grounded code or pseudocode, and
-  tables/charts for evidence learners need to inspect. Add the surrounding
-  explanation in prose: a visual is not a substitute for defining terms,
-  guiding interpretation, or explaining what conclusion the evidence supports.
+  blocks (`text`, `math`, `code`, `ordered_list`, `bullet_list`, `table`, or
+  `chart`). Use a math block for a central derivation, code block for
+  source-grounded code or pseudocode, native lists for genuine sequences or
+  grouped points, and tables/charts for evidence learners need to inspect. Add
+  the surrounding explanation in prose: a visual is not a substitute for
+  defining terms, guiding interpretation, or explaining what conclusion the
+  evidence supports.
   Lesson prose supports inline `**bold**` for short section labels (for example,
   `**Worked example.**`); use it sparingly. Do not rely on Markdown heading,
-  bullet-list, or numbered-list syntax inside a prose passage: the current
-  renderer does not implement native list formatting for lesson blocks. Put
-  separate prose passages in separate `lesson` list items, use explicit
-  numbered prose items as a temporary workaround for ordered procedures, and
-  use typed blocks for structured content. Do not invent `ordered_list` or
-  `bullet_list` block types until they are implemented, validated, rendered,
-  and documented by the application.
+  bullet-list, or numbered-list syntax inside a prose passage; use the typed
+  list blocks for native list formatting. Each list block uses this shape:
+
+  ```yaml
+  - type: ordered_list
+    items:
+      - "Identify the input."
+      - "Apply the operation."
+      - "Check the result."
+  - type: bullet_list
+    items:
+      - "Readable structure"
+      - "Consistent terminology"
+      - "Clear examples"
+  ```
+
+  `items` must be a nonempty YAML list of nonempty strings. Whitespace-only
+  strings, missing `items`, and values of any other type are invalid. Items
+  display in author-supplied order and may contain line breaks. Lists are not
+  nested and do not support interactive checkboxes or rich inline formatting.
   Tables require `headers` and equally sized `rows`. Charts require a `chart`
   mapping with `type: bar`, `line`, or `scatter`, a `title`, nonempty `labels`,
   and one or more `series` mappings with a `name` and one finite numeric
@@ -1795,7 +1963,10 @@ Before packaging, check that:
 9. `INFO.md` exists at the ZIP root, matches the manifest version, and
    accurately describes the purpose, user intent (or that it was not stated),
    contents, dates, lesson count, authored quiz counts by type, and generator
-   skills. WIP packs list what is done, yet to implement, and needing attention.
+   skills. Its learning design brief preserves the agreed learning goal, source
+   approach, scope, level, target lesson duration and count, preference origins,
+   and unresolved choices for a future agent. WIP packs list what is done, yet
+   to implement, and needing attention.
 
 Apply the relevant static checks above before invoking the app validator.
 Resolve every known issue first. If the Repetorium project is available,

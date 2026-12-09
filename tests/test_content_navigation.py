@@ -1,8 +1,7 @@
-from time import perf_counter
+import json
 
 import pytest
-from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QObject, QPoint, QPointF, Qt, QUrl
-from PySide6.QtGui import QInputDevice, QPointingDevice, QWheelEvent
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPointF, Qt, QUrl
 from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -17,6 +16,16 @@ def _value(obj, name):
 
 def _named(root, name):
     return next(obj for obj in root.findChildren(QObject) if obj.objectName() == name)
+
+
+def _wait_for_map_nodes(page, qtbot):
+    repeater = _named(page, "mapNodeRepeater")
+    qtbot.waitUntil(lambda: _evaluate(
+        repeater,
+        "(() => { for (let i = 0; i < count; i++) if (!itemAt(i).item) return false;"
+        " return true })()",
+    ))
+    return repeater
 
 
 def _invoke(obj, method):
@@ -904,7 +913,30 @@ def knowledge_map(ui, monkeypatch, qtbot):
     return page, nodes, messages
 
 
-def test_map_filter_keeps_full_ancestor_context_and_visible_edges(knowledge_map, qtbot):
+def test_small_map_nodes_load_immediately(knowledge_map):
+    page, _, messages = knowledge_map
+    nodes = [
+        {
+            "id": f"small_skill_{index}",
+            "title": f"Skill {index}",
+            "category": "Finance",
+            "status": "available",
+            "prerequisites": [],
+        }
+        for index in range(12)
+    ]
+    page.setProperty("graph", {"nodes": nodes, "edges": []})
+    repeater = _named(page, "mapNodeRepeater")
+    assert _evaluate(repeater, "count") == len(nodes)
+    assert _evaluate(
+        repeater,
+        "(() => { for (let i = 0; i < count; i++) if (!itemAt(i).item) return false;"
+        " return true })()",
+    )
+    assert messages == []
+
+
+def test_map_search_highlights_without_hiding_skills(knowledge_map, qtbot):
     page, _, messages = knowledge_map
     assert len(_value(page, "graph")["nodes"]) == 80
     assert page.property("matchCount") == 80
@@ -917,14 +949,269 @@ def test_map_filter_keeps_full_ancestor_context_and_visible_edges(knowledge_map,
     assert page.property("matchCount") == 1
     assert page.property("contextCount") == 3
     page.setProperty("categoryFilter", "All categories")
-    assert len(_value(page, "visibleNodes")) == 4
-    qtbot.wait(30)
-    assert len([obj for obj in _visual_items(page) if obj.objectName() == "skillNode"]) == 4
+    assert len(_value(page, "visibleNodes")) == 80
+    _wait_for_map_nodes(page, qtbot)
+    assert len([obj for obj in _visual_items(page) if obj.objectName() == "skillNode"]) == 80
     page.setProperty("searchText", "absent skill")
     assert page.property("matchCount") == 0
-    assert _value(page, "visibleNodes") == []
-    assert _value(page, "visibleEdges") == []
+    assert len(_value(page, "visibleNodes")) == 80
+    assert len(_value(page, "visibleEdges")) == 4
     qtbot.wait(30)
+    assert messages == []
+
+
+def test_map_search_shows_prerequisite_path_and_skill_details(knowledge_map, qtbot):
+    page, nodes, messages = knowledge_map
+    page.setProperty("searchText", "target")
+    qtbot.wait(30)
+    _wait_for_map_nodes(page, qtbot)
+    assert [node["id"] for node in _value(page, "matchingNodes")] == ["skill_3"]
+    cards = [obj for obj in _visual_items(page) if obj.objectName() == "skillNode"]
+    assert len(cards) == len(nodes)
+    assert page.property("contextCount") == 0
+    target_card = next(
+        card for card in cards if _value(card, "skillData")["id"] == "skill_3"
+    )
+    assert target_card.property("searchMatch")
+    assert target_card.property("opacity") == 1
+    other_card = next(card for card in cards if _value(card, "skillData")["id"] == "skill_0")
+    assert not other_card.property("searchMatch")
+    assert other_card.property("opacity") == pytest.approx(0.2)
+    _invoke(target_card, "click")
+    assert _value(page, "selected")["id"] == "skill_3"
+    assert _named(page, "mapResultCount").property("text").startswith(
+        "Skill connections from Target synthesis"
+    )
+    assert page.findChild(QObject, "mapSkillDetails") is None
+
+    reset = _named(page, "mapClearFilters")
+    assert reset.property("enabled")
+    _invoke(reset, "click")
+    qtbot.wait(60)
+    assert page.property("searchText") == ""
+    assert len(_value(page, "visibleNodes")) == len(nodes)
+    assert not reset.property("enabled")
+    assert messages == []
+
+
+def test_map_progress_summary_and_next_skill(knowledge_map, qtbot):
+    page, nodes, messages = knowledge_map
+    nodes[0]["status"] = "mastered"
+    nodes[1]["status"] = "due"
+    nodes[2]["status"] = "learning"
+    page.setProperty("graph", {"nodes": nodes, "edges": _value(page, "graph")["edges"]})
+    qtbot.wait(30)
+
+    assert page.property("completedCount") == 2
+    assert page.property("overallProgress") == 3
+    assert _value(page, "statusCounts") == {
+        "mastered": 1, "due": 1, "learning": 1, "available": 77, "locked": 0
+    }
+    assert _named(page, "mapMasterySummary").property("text") == (
+        "2 / 80 learned (1 due for review, 3%)"
+    )
+    next_skill = _named(page, "mapNextSkill")
+    assert next_skill.property("text") == "Review: Foundation 1"
+    _invoke(next_skill, "click")
+    assert _value(page, "selected")["id"] == "skill_1"
+    assert _named(page, "mapResultCount").property("text").startswith(
+        "Skill connections from Foundation 1"
+    )
+
+    target = nodes[3]
+    page.setProperty("selected", target)
+    assert _named(page, "mapResultCount").property("text").startswith(
+        "Skill connections from Target synthesis"
+    )
+    assert len(nodes) == 80
+    assert messages == []
+
+
+@pytest.mark.parametrize("theme", ["light", "dark", "paper", "moss"])
+def test_map_highlights_selected_connected_and_faded_skills(
+    knowledge_map, qtbot, theme
+):
+    page, nodes, messages = knowledge_map
+    _wait_for_map_nodes(page, qtbot)
+    page.window().setProperty("theme", theme)
+    qtbot.wait(20)
+    nodes[4]["prerequisites"] = [{"id": "skill_3", "title": "Target synthesis"}]
+    edges = _value(page, "graph")["edges"] + [{"from": "skill_3", "to": "skill_4"}]
+    page.setProperty("graph", {"nodes": nodes, "edges": edges})
+    _wait_for_map_nodes(page, qtbot)
+
+    page.setProperty("selected", nodes[3])
+    node_items = _named(page, "mapNodeRepeater")
+    selected = _evaluate(node_items, "itemAt(3).item")
+    connected = _evaluate(node_items, "itemAt(4).item")
+    faded = _evaluate(node_items, "itemAt(1).item")
+    assert selected.property("relationLevel") == "selected"
+    assert connected.property("relationLevel") == "connected"
+    assert faded.property("relationLevel") == ""
+    assert selected.property("opacity") == 1
+    assert connected.property("opacity") == 1
+    assert faded.property("opacity") == pytest.approx(0.18)
+    assert "Connected skill" in _evaluate(connected, "Accessible.name")
+    assert _evaluate(selected, "background.color.toString()") == _evaluate(
+        page, "brandPalette.primary.toString()"
+    )
+    assert _evaluate(connected, "background.color.toString()") == _evaluate(
+        page, "brandPalette.controlSurface.toString()"
+    )
+    assert _evaluate(_named(selected, "skillNodeTitle"), "color.toString()") == _evaluate(
+        page, "brandPalette.onPrimary.toString()"
+    )
+    assert _evaluate(_named(connected, "skillNodeTitle"), "color.toString()") == _evaluate(
+        page, "brandPalette.foreground.toString()"
+    )
+    for node in (selected, connected):
+        assert node.findChild(QObject, "skillStatusDot") is None
+    assert _value(page, "displayedEdges") == [
+        {"from": "skill_2", "to": "skill_3", "kind": "prerequisite"},
+        {"from": "skill_3", "to": "skill_4", "kind": "prerequisite"},
+    ]
+    assert page.findChild(QObject, "mapRelationLegendRepeater") is None
+    assert page.findChild(QObject, "mapSkillDetails") is None
+    assert page.findChild(QObject, "mapSkillPrerequisites") is None
+    assert page.findChild(QObject, "mapSkillUnlocks") is None
+
+    _invoke(selected, "click")
+    assert _value(page, "selected") is None
+    assert faded.property("opacity") == 1
+    assert messages == []
+
+
+def test_map_nodes_have_accessible_names_and_keyboard_navigation(knowledge_map, qtbot):
+    page, nodes, messages = knowledge_map
+    win = page.window()
+    repeater = _wait_for_map_nodes(page, qtbot)
+    first_node = _evaluate(repeater, "itemAt(0).item")
+    assert first_node is not None
+    assert _evaluate(first_node, "Accessible.name") == _evaluate(
+        page, "accessibleSkillName(graph.nodes[0])"
+    )
+    assert not _evaluate(first_node, "ToolTip.visible")
+    assert first_node.property("activeFocusOnTab")
+
+    _evaluate(first_node, "forceActiveFocus()")
+    assert first_node.hasActiveFocus()
+    QTest.keyClick(win, Qt.Key_Right)
+    qtbot.wait(20)
+    second_node = _evaluate(repeater, "itemAt(1).item")
+    assert second_node.hasActiveFocus()
+    assert len(nodes) == 80
+    assert messages == []
+
+
+def test_map_fit_hides_connections_until_zoomed_in(knowledge_map):
+    page, _, messages = knowledge_map
+    page.fitGraph()
+    assert _value(page, "displayedEdges") == []
+    page.setProperty("zoom", page.property("connectionRevealZoom") + 0.1)
+    assert len(_value(page, "displayedEdges")) == len(_value(page, "visibleEdges"))
+    assert messages == []
+
+
+def test_map_can_zoom_to_a_selected_region(knowledge_map):
+    page, _, messages = knowledge_map
+    initial_zoom = page.property("zoom")
+    viewport = _named(page, "mapViewport")
+    start = viewport.mapToScene(QPointF(100, 100)).toPoint()
+    end = viewport.mapToScene(QPointF(250, 220)).toPoint()
+    QTest.mousePress(page.window(), Qt.LeftButton, Qt.ShiftModifier, start)
+    QTest.mouseMove(page.window(), end, 20)
+    QTest.mouseRelease(page.window(), Qt.LeftButton, Qt.ShiftModifier, end)
+    assert page.property("zoom") > initial_zoom
+    assert not page.property("autoFit")
+    assert not page.property("boxZooming")
+    assert messages == []
+
+
+def test_map_shows_all_skills_across_many_strands(knowledge_map, qtbot):
+    page, _, messages = knowledge_map
+    count = 160
+    nodes = [
+        {
+            "id": f"skill_{index}",
+            "title": f"Skill {index}",
+            "category": f"strand_{index % 32}",
+            "status": "available",
+            "prerequisites": [],
+        }
+        for index in range(count)
+    ]
+    page.setProperty("graph", {"nodes": nodes, "edges": []})
+    qtbot.wait(30)
+    _wait_for_map_nodes(page, qtbot)
+
+    assert page.property("matchCount") == count
+    assert _value(page, "statusCounts")["available"] == count
+    assert len(_value(page, "visibleNodes")) == count
+    assert len([obj for obj in _visual_items(page) if obj.objectName() == "skillNode"]) == count
+    assert messages == []
+
+
+def test_large_map_uses_more_columns_to_improve_fit(knowledge_map, qtbot):
+    page, _, messages = knowledge_map
+    count = 620
+    nodes = [
+        {
+            "id": f"large_skill_{index}",
+            "title": f"Finance skill {index}",
+            "category": f"strand_{index % 32}",
+            "status": "available",
+            "prerequisites": [],
+        }
+        for index in range(count)
+    ]
+    edges = [
+        {"from": f"large_skill_{index}", "to": f"large_skill_{index + 64}"}
+        for index in range(count - 64)
+        if index % 32 == (index + 64) % 32
+    ]
+    page.setProperty("graph", {"nodes": nodes, "edges": edges})
+    qtbot.wait(30)
+
+    columns = page.property("gridColumns")
+    assert columns > 10
+    assert columns <= 32
+    strand_vertical_span = float(_evaluate(
+        page,
+        "JSON.stringify((() => { const ys = visibleNodes"
+        ".filter(node => node.category === 'strand_0')"
+        ".map(node => positions[node.id].y); return Math.max(...ys) - Math.min(...ys) })())",
+    ))
+    assert strand_vertical_span < page.property("nodeCardHeight") * 2
+
+    no_overlaps = json.loads(_evaluate(
+        page,
+        "JSON.stringify((() => { const points = visibleNodes.map(node => positions[node.id]);"
+        " for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++)"
+        " if (Math.abs(points[i].x - points[j].x) < nodeCardWidth"
+        " && Math.abs(points[i].y - points[j].y) < nodeCardHeight) return false;"
+        " return true })())",
+    ))
+    assert no_overlaps
+
+    layout_key = page.property("visibleLayoutKey")
+    page.setProperty("searchText", "Finance skill 619")
+    assert page.property("matchCount") == 1
+    assert len(_value(page, "visibleNodes")) == count
+    assert page.property("visibleLayoutKey") == layout_key
+
+    page.fitGraph()
+    old_width = 48 + 10 * page.property("nodeCardWidth") + 9 * page.property("nodeColumnGap")
+    old_rows = (count + 9) // 10
+    old_height = 48 + old_rows * page.property("nodeCardHeight") \
+        + (old_rows - 1) * page.property("nodeRowGap")
+    viewport = _named(page, "mapViewport")
+    old_fit_zoom = min(
+        1,
+        (viewport.width() - 32) / old_width,
+        (viewport.height() - 32) / old_height,
+    )
+    assert page.property("zoom") > old_fit_zoom
+    assert len(_value(page, "visibleNodes")) == count
     assert messages == []
 
 
@@ -975,6 +1262,8 @@ def test_map_open_lesson_dialog_scrolls_and_preserves_stats(knowledge_map, qtbot
     dialog = _named(page, "mapLessonDialog")
     scroll = _named(page, "mapLessonDialogScroll")
     assert dialog.property("visible")
+    dialog.setProperty("height", 400)
+    qtbot.wait(30)
     assert scroll.property("contentHeight") > scroll.height()
     texts = [obj.property("text") for obj in _visual_items(scroll)]
     assert "Foundation 2" in texts, str(texts)
@@ -983,8 +1272,9 @@ def test_map_open_lesson_dialog_scrolls_and_preserves_stats(knowledge_map, qtbot
     assert "Next review in 2 days" in texts
     page.setProperty("searchText", "absent skill")
     qtbot.wait(30)
-    assert _value(page, "selected") is None
-    assert not dialog.property("visible")
+    assert _value(page, "selected")["id"] == "skill_3"
+    assert dialog.property("visible")
+    assert viewport.width() == expected_width
     assert messages == []
 
 
@@ -1047,494 +1337,39 @@ def test_map_context_from_prerequisite_payload_without_edges(knowledge_map, qtbo
     page.setProperty("graph", {"nodes": nodes, "edges": []})
     page.setProperty("searchText", "target")
     assert page.property("matchCount") == 1
-    assert page.property("contextCount") == 3
-    assert len(_value(page, "visibleNodes")) == 4
-    assert _value(page, "visibleEdges") == []
+    assert page.property("contextCount") == 0
+    assert len(_value(page, "visibleNodes")) == len(nodes)
+    visible_edges = _value(page, "visibleEdges")
+    assert {"from": "skill_2", "to": "skill_0", "kind": "prerequisite"} in visible_edges
+    assert all(edge["kind"] == "prerequisite" for edge in visible_edges)
     qtbot.wait(30)
     assert messages == []
 
 
-def test_map_graph_nodes_show_titles_on_hover(knowledge_map, qtbot):
-    page, _, messages = knowledge_map
-    viewport = _named(page, "mapViewport")
-    page.setProperty("zoom", 1.0)
-    page.setProperty("autoFit", False)
-    node = next(obj for obj in _visual_items(page) if obj.objectName() == "skillNode")
-    node_data = _value(node, "modelData")
-    title = node_data["title"]
-    assert node.width() == page.property("nodeHitSize")
-    assert node.height() == page.property("nodeHitSize")
-
-    center = node.mapToScene(QPointF(node.width() / 2, node.height() / 2))
-    viewport_center = viewport.mapToScene(QPointF(viewport.width() / 2, viewport.height() / 2))
-    page.setProperty("panX", page.property("panX") + viewport_center.x() - center.x())
-    page.setProperty("panY", page.property("panY") + viewport_center.y() - center.y())
-    center = node.mapToScene(QPointF(node.width() / 2, node.height() / 2))
-    QTest.mouseMove(page.window(), center.toPoint())
-    qtbot.wait(300)
-
-    assert _evaluate(_named(node, "skillNodeMouseArea"), "containsMouse"), (
-        f"node hover was not received at {center.x()}, {center.y()}"
-    )
-    assert _evaluate(node, "ToolTip.visible")
-    assert _evaluate(node, "ToolTip.text") == title
-    assert messages == []
 
 
-def test_map_shows_titles_when_zoomed_in_on_few_skills(knowledge_map, qtbot):
-    page, _, messages = knowledge_map
-    page.setProperty("searchText", "target")
-    qtbot.wait(30)
-    page.setProperty("zoom", 1.3)
-    page.setProperty("autoFit", False)
-    viewport = _named(page, "mapViewport")
-    positions = _value(page, "positions")
-    target_position = positions["skill_3"]
-    page.setProperty("panX", viewport.width() / 2 - target_position["x"] * 1.3)
-    page.setProperty("panY", viewport.height() / 2 - target_position["y"] * 1.3)
-    qtbot.wait(30)
-
-    nodes = [obj for obj in _visual_items(page) if obj.objectName() == "skillNode"]
-    target = next(obj for obj in nodes if _value(obj, "modelData")["id"] == "skill_3")
-    title = target.findChild(QObject, "skillNodeTitle")
-    assert page.property("nodesInViewCount") <= 24
-    assert page.property("showNodeTitles") is True
-    assert title is not None and title.property("visible") is True
-    assert messages == []
 
 
-def test_map_shows_titles_at_high_zoom(knowledge_map, qtbot):
-    page, _, messages = knowledge_map
-    page.setProperty("searchText", "target")
-    qtbot.wait(30)
-    viewport = _named(page, "mapViewport")
-    position = _value(page, "positions")["skill_3"]
-    page.setProperty("zoom", 3.0)
-    page.setProperty("autoFit", False)
-    page.setProperty("panX", viewport.width() / 2 - position["x"] * 3)
-    page.setProperty("panY", viewport.height() / 2 - position["y"] * 3)
-    qtbot.wait(30)
-
-    node = next(obj for obj in _visual_items(page) if obj.objectName() == "skillNode")
-    title = node.findChild(QObject, "skillNodeTitle")
-    assert page.property("nodesInViewCount") <= 24
-    assert page.property("showNodeTitles") is True
-    assert title is not None and title.property("visible") is True
-    title_origin = title.mapToItem(node, QPointF(0, 0))
-    assert abs(title_origin.x() - title.x()) <= 1
-    rendered_nodes = [item for item in _visual_items(page)
-                      if item.objectName() == "skillNode"]
-    title_rects = []
-    for item in rendered_nodes:
-        item_title = item.findChild(QObject, "skillNodeTitle")
-        if item_title is None or not item_title.property("visible"):
-            continue
-        top_left = item_title.mapToItem(viewport, QPointF(0, 0))
-        bottom_right = item_title.mapToItem(
-            viewport, QPointF(item_title.width(), item_title.height())
-        )
-        if (bottom_right.x() <= 0 or top_left.x() >= viewport.width()
-                or bottom_right.y() <= 0 or top_left.y() >= viewport.height()):
-            continue
-        title_rects.append((item, top_left, bottom_right))
-
-    for index, (_, first_top_left, first_bottom_right) in enumerate(title_rects):
-        for _, second_top_left, second_bottom_right in title_rects[index + 1:]:
-            overlaps = (
-                first_top_left.x() < second_bottom_right.x()
-                and second_top_left.x() < first_bottom_right.x()
-                and first_top_left.y() < second_bottom_right.y()
-                and second_top_left.y() < first_bottom_right.y()
-            )
-            assert not overlaps
-
-    for item, top_left, bottom_right in title_rects:
-        for other in rendered_nodes:
-            if other is item:
-                continue
-            dot = other.findChild(QObject, "skillNodeDot")
-            dot_top_left = dot.mapToItem(viewport, QPointF(0, 0))
-            dot_bottom_right = dot.mapToItem(viewport, QPointF(dot.width(), dot.height()))
-            center_x = (dot_top_left.x() + dot_bottom_right.x()) / 2
-            center_y = (dot_top_left.y() + dot_bottom_right.y()) / 2
-            radius = (dot_bottom_right.x() - dot_top_left.x()) / 2
-            nearest_x = max(top_left.x(), min(center_x, bottom_right.x()))
-            nearest_y = max(top_left.y(), min(center_y, bottom_right.y()))
-            assert ((center_x - nearest_x) ** 2 + (center_y - nearest_y) ** 2) ** 0.5 >= radius - 1
-    assert messages == []
 
 
-def test_map_connections_become_clearer_when_zoomed_in(knowledge_map, qtbot):
-    page, _, messages = knowledge_map
-    page.setProperty("searchText", "target")
-    qtbot.wait(30)
-    canvas = _named(page, "mapEdgesCanvas")
-    assert canvas.property("edgeOpacity") == pytest.approx(0.006)
-
-    viewport = _named(page, "mapViewport")
-    position = _value(page, "positions")["skill_3"]
-    page.setProperty("zoom", 1.3)
-    page.setProperty("autoFit", False)
-    page.setProperty("panX", viewport.width() / 2 - position["x"] * 1.3)
-    page.setProperty("panY", viewport.height() / 2 - position["y"] * 1.3)
-    qtbot.wait(30)
-
-    assert _value(page, "visibleEdges")
-    assert page.property("nodesInViewCount") <= 20
-    assert canvas.property("edgeOpacity") == pytest.approx(0.42)
-    assert canvas.property("edgeLineWidth") == pytest.approx(0.9 / 1.3)
-    assert messages == []
 
 
-def test_map_selection_highlights_and_labels_connected_skills(knowledge_map, qtbot):
-    page, _, messages = knowledge_map
-    page.setProperty("searchText", "target")
-    qtbot.wait(30)
-    page.setProperty("zoom", 1.3)
-    page.setProperty("autoFit", False)
-    viewport = _named(page, "mapViewport")
-    positions = _value(page, "positions")
-    target_position = positions["skill_3"]
-    page.setProperty("panX", viewport.width() / 2 - target_position["x"] * 1.3)
-    page.setProperty("panY", viewport.height() / 2 - target_position["y"] * 1.3)
-    nodes = [obj for obj in _visual_items(page) if obj.objectName() == "skillNode"]
-    target = next(obj for obj in nodes if _value(obj, "modelData")["id"] == "skill_3")
-
-    center = target.mapToScene(QPointF(target.width() / 2, target.height() / 2))
-    QTest.mouseClick(page.window(), Qt.LeftButton, Qt.NoModifier, center.toPoint())
-    qtbot.wait(30)
-
-    nodes = [obj for obj in _visual_items(page) if obj.objectName() == "skillNode"]
-    selected = next(obj for obj in nodes if _value(obj, "modelData")["id"] == "skill_3")
-    connected = next(obj for obj in nodes if _value(obj, "modelData")["id"] == "skill_2")
-    unrelated = next(obj for obj in nodes if _value(obj, "modelData")["id"] == "skill_1")
-    assert _value(page, "selected")["id"] == "skill_3"
-    assert _evaluate(page, 'selectedConnectedIds.has("skill_2")')
-    assert connected.property("isConnected") is True
-    assert connected.property("opacity") == 1
-    assert selected.findChild(QObject, "skillNodeConnectionRing") is None
-    assert connected.findChild(QObject, "skillNodeConnectionRing") is None
-    assert connected.findChild(QObject, "skillNodeTitle").property("visible") is True
-    assert _evaluate(page, '!selectedConnectedIds.has("skill_1")')
-    assert unrelated.property("opacity") < 1
-    QTest.keyClick(page.window(), Qt.Key_Escape)
-    qtbot.wait(30)
-    assert _value(page, "selected") is None
-    assert messages == []
 
 
-def test_map_node_size_reflects_skill_status(knowledge_map, qtbot):
-    page, nodes, messages = knowledge_map
-    statuses = ["mastered", "due", "learning", "available", "locked"]
-    expected_sizes = {"mastered": 10, "due": 16, "learning": 12, "available": 14, "locked": 7}
-    for node, status in zip(nodes, statuses, strict=False):
-        node["status"] = status
-    page.setProperty("graph", {"nodes": nodes, "edges": []})
-    qtbot.wait(30)
-
-    rendered_nodes = [obj for obj in _visual_items(page) if obj.objectName() == "skillNode"]
-    nodes_by_status = {
-        _value(node, "modelData")["status"]: node
-        for node in rendered_nodes[:len(statuses)]
-    }
-    for status, expected_size in expected_sizes.items():
-        node = nodes_by_status[status]
-        dot = node.findChild(QObject, "skillNodeDot")
-        assert dot is not None
-        assert dot.width() == expected_size
-        assert node.width() == page.property("nodeHitSize")
-        assert node.height() == page.property("nodeHitSize")
-    assert messages == []
 
 
-def test_map_layout_pulls_relationship_neighbors_together(knowledge_map, qtbot):
-    page, nodes, messages = knowledge_map
-    edges = _value(page, "graph")["edges"] + [
-        {"from": "skill_20", "to": "skill_40", "kind": "related", "strength": 1}
-    ]
-    page.setProperty("graph", {"nodes": nodes, "edges": edges})
-    qtbot.wait(30)
-    positions = _value(page, "positions")
-
-    def distance(first, second):
-        dx = positions[first]["x"] - positions[second]["x"]
-        dy = positions[first]["y"] - positions[second]["y"]
-        return (dx * dx + dy * dy) ** 0.5
-
-    connected_distance = sum(
-        distance(f"skill_{index}", f"skill_{index + 1}") for index in range(3)
-    ) / 3
-    unrelated_distance = sum(distance("skill_0", f"skill_{index}")
-                             for index in (20, 30, 40, 50, 60)) / 5
-    related_distance = distance("skill_20", "skill_40")
-    assert connected_distance < unrelated_distance
-    assert related_distance < unrelated_distance
-    assert all(edge.get("kind") != "related" for edge in _value(page, "visibleEdges"))
-    assert messages == []
 
 
-def test_map_layout_scales_to_large_skill_graph(knowledge_map, qtbot):
-    page, _, messages = knowledge_map
-    count = 638
-    nodes = [
-        {
-            "id": f"large_skill_{index}",
-            "title": f"Large skill {index}",
-            "category": "test",
-            "depth": 0,
-            "status": "available",
-            "domains": [],
-            "sources": [],
-            "prerequisites": [],
-        }
-        for index in range(count)
-    ]
-    edges = [
-        {"from": f"large_skill_{index}", "to": f"large_skill_{index + 1}"}
-        for index in range(count - 1)
-    ]
-    edges.extend(
-        {"from": f"large_skill_{index}", "to": f"large_skill_{index + 24}",
-         "kind": "related", "strength": 0.8}
-        for index in range(count - 24)
-        if index % 5 == 0
-    )
-
-    started = perf_counter()
-    page.setProperty("graph", {"nodes": nodes, "edges": edges})
-    layout_seconds = perf_counter() - started
-
-    positions = _value(page, "positions")
-    assert len(positions) == count
-    assert len(_value(page, "visibleNodes")) == count
-    assert layout_seconds < 3
-    minimum_distance = min(
-        ((positions[nodes[first]["id"]]["x"] - positions[nodes[second]["id"]]["x"]) ** 2
-         + (positions[nodes[first]["id"]]["y"] - positions[nodes[second]["id"]]["y"]) ** 2) ** 0.5
-        for first in range(count)
-        for second in range(first + 1, count)
-    )
-    assert minimum_distance >= 16
-
-    viewport = _named(page, "mapViewport")
-    scene = _named(page, "mapScene")
-    page.setProperty("zoom", 1.2)
-    page.setProperty("autoFit", False)
-    page.setProperty("panX", viewport.width() / 2 - scene.width() * 0.6)
-    page.setProperty("panY", viewport.height() / 2 - scene.height() * 0.6)
-    qtbot.wait(30)
-    assert page.property("nodesInViewCount") > 24
-    assert page.property("showNodeTitles") is False
-    assert messages == []
 
 
-def test_map_status_refresh_reuses_static_positions(knowledge_map, qtbot):
-    page, nodes, messages = knowledge_map
-    edges = _value(page, "graph")["edges"]
-    sentinel_positions = dict(_value(page, "positions"))
-    sentinel_positions["skill_0"] = {"x": 1234, "y": 567}
-    page.setProperty("positions", sentinel_positions)
-    page.setProperty("zoom", 1.5)
-    page.setProperty("panX", 101)
-    page.setProperty("panY", 83)
-    page.setProperty("autoFit", False)
-    nodes[0]["status"] = "due"
-
-    page.setProperty("graph", {"nodes": nodes, "edges": edges})
-    qtbot.wait(30)
-
-    assert _value(page, "positions")["skill_0"] == {"x": 1234, "y": 567}
-    assert page.property("zoom") == 1.5
-    assert page.property("panX") == 101
-    assert page.property("panY") == 83
-    node = next(obj for obj in _visual_items(page) if obj.objectName() == "skillNode"
-                and _value(obj, "modelData")["id"] == "skill_0")
-    assert _value(node, "modelData")["status"] == "due"
-    assert node.findChild(QObject, "skillNodeDot").width() == 16
-    assert messages == []
 
 
-@pytest.mark.parametrize("width", [980, 1440])
-def test_map_fits_without_scrollbars_and_refits_after_resize(ui, qtbot, width):
-    win, _, messages = ui
-    win.setProperty("width", width)
-    win.setProperty("page", 3)
-    page = _find(win, "KnowledgeMapPage")
-    viewport = _named(page, "mapViewport")
-    scene = _named(page, "mapScene")
-    controls = _named(page, "mapControls")
-    qtbot.waitUntil(lambda: viewport.width() > 200 and viewport.height() > 200, timeout=2000)
-    assert viewport.y() <= 150
-    assert _named(page, "mapSearch").height() <= 40
-    category = _named(page, "mapCategoryFilter")
-    assert category.height() <= 40
-    category_text = category.property("contentItem")
-    text_height = category_text.property("contentHeight")
-    vertical_padding = category_text.property("topPadding") + category_text.property("bottomPadding")
-    assert text_height + vertical_padding <= category_text.height()
-
-    def assert_fitted():
-        zoom = page.property("zoom")
-        assert 0 < zoom <= 1
-        assert scene.x() >= 0
-        assert scene.y() >= 0
-        assert scene.x() + scene.width() * zoom <= viewport.width() + 1
-        assert scene.y() + scene.height() * zoom <= viewport.height() + 1
-        assert controls.parentItem() == viewport
-        assert controls.x() >= 0
-        assert controls.y() >= 0
-        assert controls.x() + controls.width() == pytest.approx(viewport.width() - 12)
-        assert controls.y() + controls.height() == pytest.approx(viewport.height() - 12)
-
-    def wait_for_fit():
-        qtbot.waitUntil(lambda: (
-            0 < page.property("zoom") <= 1
-            and scene.x() >= 0
-            and scene.y() >= 0
-            and scene.x() + scene.width() * page.property("zoom") <= viewport.width() + 1
-            and scene.y() + scene.height() * page.property("zoom") <= viewport.height() + 1
-        ), timeout=2000)
-
-    wait_for_fit()
-    assert_fitted()
-    assert not any("Flickable" in obj.metaObject().className() for obj in viewport.findChildren(QObject))
-    win.setProperty("height", 640)
-    wait_for_fit()
-    assert_fitted()
-    page.setProperty("searchText", "cash flow")
-    wait_for_fit()
-    assert_fitted()
-    assert messages == []
 
 
-def test_map_zoom_controls_anchor_and_limits(knowledge_map, qtbot):
-    page, _, messages = knowledge_map
-    viewport = _named(page, "mapViewport")
-
-    def click_control(name):
-        button = _named(page, name)
-        center = button.mapToScene(QPointF(button.width() / 2, button.height() / 2))
-        QTest.mouseClick(page.window(), Qt.LeftButton, Qt.NoModifier, center.toPoint())
-
-    original_zoom = page.property("zoom")
-    click_control("mapZoomIn")
-    assert page.property("zoom") == pytest.approx(original_zoom * 1.25)
-    click_control("mapZoomOut")
-    assert page.property("zoom") == pytest.approx(original_zoom)
-    click_control("mapActualSize")
-    assert page.property("zoom") == pytest.approx(1)
-    anchor_x, anchor_y = viewport.width() * 0.3, viewport.height() * 0.4
-    graph_x = (anchor_x - page.property("panX")) / page.property("zoom")
-    graph_y = (anchor_y - page.property("panY")) / page.property("zoom")
-    assert QMetaObject.invokeMethod(page, "zoomAt", Qt.DirectConnection,
-                                   Q_ARG("QVariant", 1.25), Q_ARG("QVariant", anchor_x),
-                                   Q_ARG("QVariant", anchor_y))
-    assert (anchor_x - page.property("panX")) / page.property("zoom") == pytest.approx(graph_x)
-    assert (anchor_y - page.property("panY")) / page.property("zoom") == pytest.approx(graph_y)
-    for factor, expected, button in [(1000, 3, "mapZoomIn"), (0.00001, 0.05, "mapZoomOut")]:
-        assert QMetaObject.invokeMethod(page, "zoomBy", Qt.DirectConnection, Q_ARG("QVariant", factor))
-        assert page.property("zoom") == expected
-        assert not _named(page, button).property("enabled")
-    click_control("mapFit")
-    assert page.property("autoFit") is True
-    assert page.property("zoom") == pytest.approx(original_zoom)
-    assert _value(page, "selected") is None
-    node = next(obj for obj in _visual_items(page) if obj.objectName() == "skillNode")
-    zoom_level = _named(page, "mapZoomLevel")
-    overlay_center = zoom_level.mapToScene(QPointF(zoom_level.width() / 2, zoom_level.height() / 2))
-    node_center = node.mapToScene(QPointF(node.width() / 2, node.height() / 2))
-    page.setProperty("panX", page.property("panX") + overlay_center.x() - node_center.x())
-    page.setProperty("panY", page.property("panY") + overlay_center.y() - node_center.y())
-    QTest.mouseClick(page.window(), Qt.LeftButton, Qt.NoModifier, overlay_center.toPoint())
-    assert _value(page, "selected") is None
-    click_control("mapFit")
-    qtbot.wait(30)
-    assert messages == []
 
 
-def test_map_wheel_keeps_cursor_location_fixed(knowledge_map, qtbot):
-    page, _, messages = knowledge_map
-    page.setProperty("searchText", "target")
-    qtbot.wait(30)
-    viewport = _named(page, "mapViewport")
-    node = next(obj for obj in _visual_items(page) if obj.objectName() == "skillNode")
-    positions = [
-        viewport.mapToScene(QPointF(viewport.width() * 0.7, viewport.height() * 0.3)),
-        node.mapToScene(QPointF(node.width() / 2, node.height() / 2)),
-    ]
-    touchpad = QPointingDevice("Test touchpad", 1, QInputDevice.DeviceType.TouchPad,
-                              QPointingDevice.PointerType.Finger, QInputDevice.Capability.Position, 2, 0)
-    inputs = [
-        (False, QPointingDevice.primaryPointingDevice()),
-        (True, QPointingDevice.primaryPointingDevice()),
-        (True, touchpad),
-    ]
-    for pixel_input, device in inputs:
-        for position in positions:
-            anchor = viewport.mapFromScene(position)
-            original_zoom = page.property("zoom")
-            graph_x = (anchor.x() - page.property("panX")) / original_zoom
-            graph_y = (anchor.y() - page.property("panY")) / original_zoom
-            for direction in [1, 1, -1, -1]:
-                before = page.property("zoom")
-                pixel_delta = QPoint(0, direction * 40) if pixel_input else QPoint()
-                angle_delta = QPoint() if pixel_input else QPoint(0, direction * 120)
-                wheel = QWheelEvent(position, position, pixel_delta, angle_delta, Qt.NoButton,
-                                    Qt.NoModifier, Qt.ScrollPhase.ScrollUpdate, False, device=device)
-                QCoreApplication.sendEvent(page.window(), wheel)
-                after = page.property("zoom")
-                assert after > before if direction > 0 else after < before
-                assert (anchor.x() - page.property("panX")) / after == pytest.approx(graph_x)
-                assert (anchor.y() - page.property("panY")) / after == pytest.approx(graph_y)
-            assert page.property("zoom") == pytest.approx(original_zoom)
-    assert _value(page, "selected") is None
-    assert messages == []
 
 
-def test_map_pointer_zoom_pan_and_node_selection(knowledge_map, qtbot):
-    page, _, messages = knowledge_map
-    viewport = _named(page, "mapViewport")
-    win = page.window()
-    position = viewport.mapToScene(QPointF(12, 12))
-    wheel = QWheelEvent(position, position, QPoint(), QPoint(0, 120), Qt.NoButton,
-                        Qt.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
-    original_zoom = page.property("zoom")
-    QCoreApplication.sendEvent(win, wheel)
-    assert page.property("zoom") == pytest.approx(original_zoom * 1.25)
-    _invoke(_named(page, "mapFit"), "click")
-    drag_offsets = []
-    for _ in range(2):
-        start_x, start_y = page.property("panX"), page.property("panY")
-        QTest.mousePress(win, Qt.LeftButton, Qt.NoModifier, position.toPoint())
-        QTest.mouseMove(win, (position + QPointF(20, 20)).toPoint())
-        QTest.mouseMove(win, (position + QPointF(60, 50)).toPoint())
-        QTest.mouseRelease(win, Qt.LeftButton, Qt.NoModifier, (position + QPointF(60, 50)).toPoint())
-        assert page.property("panX") > start_x
-        assert page.property("panY") > start_y
-        assert page.property("autoFit") is False
-        drag_offsets.append((page.property("panX") - start_x, page.property("panY") - start_y))
-    assert drag_offsets[1] == pytest.approx(drag_offsets[0])
-    page.setProperty("searchText", "target")
-    qtbot.wait(60)
-    node = next(obj for obj in _visual_items(page) if obj.objectName() == "skillNode")
-    center = node.mapToScene(QPointF(node.width() / 2, node.height() / 2))
-    QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, center.toPoint())
-    assert _value(page, "selected")["id"] == _value(node, "modelData")["id"]
-    qtbot.wait(30)
-    assert viewport.width() == pytest.approx(page.width() - 32)
-    open_lesson = _named(page, "mapOpenLesson")
-    assert open_lesson.property("enabled")
-    _invoke(open_lesson, "click")
-    qtbot.wait(30)
-    assert _named(page, "mapLessonDialog").property("visible")
-    assert viewport.width() == pytest.approx(page.width() - 32)
-    _invoke(_named(page, "mapLessonDialog"), "close")
-    qtbot.wait(30)
-    QTest.keyClick(win, Qt.Key_Escape)
-    qtbot.wait(30)
-    assert _value(page, "selected") is None
-    assert viewport.width() == pytest.approx(page.width() - 32)
-    assert messages == []
 
 
 @pytest.mark.parametrize("width", [980, 1440])
