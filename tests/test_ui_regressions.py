@@ -1254,11 +1254,16 @@ def test_math_text_formats_notation_and_escapes_markup(ui):
 
     math.setProperty(
         "text",
-        r"**Learning goal.** Calculate 2*3. What is f(x)=sqrt(x-4), x^2, and $\frac{1}{2}$? $$x^2 \geq 4$$ "
+        r"**Learning goal.** Calculate 2*3. Subject: *survey*. Verb: *measured*. "
+        r"Object: *household electricity use*. "
+        r"What is f(x)=sqrt(x-4), x^2, and $\frac{1}{2}$? $$x^2 \geq 4$$ "
         '<img src="http://127.0.0.1:1/probe.png">',
     )
     formatted = evaluate(math, "formattedText")
     assert "<b>Learning goal.</b>" in formatted
+    assert "<i>survey</i>" in formatted
+    assert "<i>measured</i>" in formatted
+    assert "<i>household electricity use</i>" in formatted
     assert "2×3" in formatted
     assert "××Learning goal" not in formatted
     assert "√(x-4)" in formatted
@@ -1267,6 +1272,29 @@ def test_math_text_formats_notation_and_escapes_markup(ui):
     assert "<p align=\"center\"><big>x<sup>2</sup> ≥ 4</big></p>" in formatted
     assert "&lt;img" in formatted
     assert "<img" not in formatted
+    assert messages == []
+
+
+def test_math_text_formats_markdown_headings_and_preserves_code(ui):
+    win, _, messages = ui
+    math = win.findChild(QObject, "practicePrompt")
+    assert math is not None
+    math.setProperty(
+        "text",
+        "## Deeper walkthrough ##\n"
+        "The identifier raw_age and the subscript x_i. "
+        "Inline: `raw_age = total * 2; x_i = <unsafe>`.\n"
+        "```python\nraw_age = total * 2\nx_i = raw_age\n```",
+    )
+
+    formatted = evaluate(math, "formattedText")
+    assert "<b>Deeper walkthrough</b>" in formatted
+    assert "##" not in formatted
+    assert "raw_age and the subscript x<sub>i</sub>" in formatted
+    assert (
+        "<tt>raw_age = total * 2; x_i = &lt;unsafe&gt;</tt>" in formatted
+    )
+    assert "<pre>raw_age = total * 2\nx_i = raw_age</pre>" in formatted
     assert messages == []
 
 

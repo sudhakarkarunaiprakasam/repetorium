@@ -28,9 +28,25 @@ Item {
         }
 
         var source = String(value)
+        source = source.replace(
+            /(^|\n)([ \t]{0,3})#{1,6}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?(?=\n|$)/g,
+            function(_, lineBreak, indent, content) {
+                return lineBreak + indent
+                        + keep("<b>" + formatInlineMath(content.trim()) + "</b>")
+            })
         source = source.replace(/\*\*([\s\S]+?)\*\*/g, function(_, content) {
             return keep("<b>" + formatInlineMath(content) + "</b>")
         })
+        source = source.replace(
+            /(^|[\s([{'"“‘])\*([^*\s](?:[^*\n]*?[^*\s])?)\*(?=$|[\s.,!?;:)\]}'"“”‘’])/g,
+            function(_, prefix, content) {
+                return prefix + keep("<i>" + formatInlineMath(content) + "</i>")
+            })
+        source = source.replace(
+            /(^|[\s([{'"“‘])_([^_\s](?:[^_\n]*?[^_\s])?)_(?=$|[\s.,!?;:)\]}'"“”‘’])/g,
+            function(_, prefix, content) {
+                return prefix + keep("<i>" + formatInlineMath(content) + "</i>")
+            })
         source = source.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, function(_, numerator, denominator) {
             return keep("<sup>" + escapeHtml(numerator) + "</sup>⁄<sub>"
                         + escapeHtml(denominator) + "</sub>")
@@ -48,8 +64,8 @@ Item {
         source = source.replace(/\^(-?\d+)/g, function(_, exponent) {
             return keep("<sup>" + escapeHtml(exponent) + "</sup>")
         })
-        source = source.replace(/_([A-Za-z0-9]+)/g, function(_, subscript) {
-            return keep("<sub>" + escapeHtml(subscript) + "</sub>")
+        source = source.replace(/\b([A-Za-z])_([A-Za-z0-9]+)\b/g, function(_, base, subscript) {
+            return base + keep("<sub>" + escapeHtml(subscript) + "</sub>")
         })
         source = source.replace(/\\(geq?|leq?|neq|times|cdot|pi|in|approx|rightarrow|leftarrow|leftrightarrow|pm|mp|div|infty|alpha|beta|gamma|delta|theta|lambda|mu|sigma|omega|Delta|sum|prod|int|partial|nabla|forall|exists|subseteq|supseteq|cup|cap)\b/g,
                                 function(command) {
@@ -68,7 +84,8 @@ Item {
             return symbols[command] || command
         })
         source = source.replace(/>=/g, "≥").replace(/<=/g, "≤").replace(/!=/g, "≠")
-                .replace(/->/g, "→").replace(/\*/g, "×")
+                .replace(/->/g, "→")
+                .replace(/([A-Za-z0-9)\]}])(\s*)\*(\s*)([A-Za-z0-9([{])/g, "$1$2×$3$4")
 
         var formatted = escapeHtml(source).replace(/\n/g, "<br/>")
         for (var i = 0; i < pieces.length; ++i)
@@ -99,6 +116,21 @@ Item {
     }
 
     function renderMath(source) {
+        var protectedContent = []
+        function protect(markup) {
+            protectedContent.push(markup)
+            return "\uE100" + (protectedContent.length - 1) + "\uE101"
+        }
+
+        source = String(source).replace(
+            /(^|\n)[ \t]*```[^\n]*\n([\s\S]*?)\n[ \t]*```(?=\n|$)/g,
+            function(_, lineBreak, code) {
+                return lineBreak + protect("<pre>" + escapeHtml(code) + "</pre>")
+            })
+        source = source.replace(/`([^`\n]+)`/g, function(_, code) {
+            return protect("<tt>" + escapeHtml(code) + "</tt>")
+        })
+
         var delimiter = /\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\]|\$([^$\n]+)\$|\\\(([\s\S]*?)\\\)/g
         var result = ""
         var cursor = 0
@@ -115,6 +147,8 @@ Item {
             cursor = delimiter.lastIndex
         }
         result += formatText(source.slice(cursor))
+        for (var index = 0; index < protectedContent.length; ++index)
+            result = result.replace("\uE100" + index + "\uE101", protectedContent[index])
         return result
     }
 

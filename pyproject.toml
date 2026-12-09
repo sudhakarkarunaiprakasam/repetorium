@@ -1,6 +1,6 @@
 [project]
 name = "repetorium"
-version = "1.0.0"
+version = "1.1.0"
 description = "An offline-first tutor for user-provided knowledge libraries"
 readme = "README.md"
 license = "MIT"
