@@ -153,11 +153,23 @@ Item {
     }
 
     function chooseNextSkill(nodes) {
-        for (const status of ["due", "available", "learning"]) {
-            const skill = nodes.find(node => node.status === status)
+        const dueReview = nodes.find(node => node.status === "due")
+        if (dueReview) return dueReview
+        for (const status of ["available", "learning"]) {
+            const skill = nodes.find(
+                node => node.status === status && node.lessonScheduled !== false
+            )
             if (skill) return skill
         }
         return null
+    }
+
+    function displayStatus(node) {
+        if (node.status === "due")
+            return node.packArchived ? "Review due · archived pack" : statusLabels.due
+        if (!node.lessonScheduled && ["available", "learning"].includes(node.status))
+            return node.packArchived ? "Archived · reviews continue" : "Not scheduled"
+        return statusLabels[node.status]
     }
 
     function nextActionLabel(skill) {
@@ -168,7 +180,14 @@ Item {
     }
 
     function accessibleSkillName(node) {
-        return node.title + ". " + statusLabels[node.status] + ". Strand: " + strandName(node)
+        const packState = node.packArchived
+            ? ". Archived learning pack; reviews continue"
+            : !node.lessonScheduled
+                ? ". Not scheduled for new lessons; reviews continue"
+                : ""
+        return node.title + ". " + displayStatus(node) + packState
+            + ". Learning pack: " + (node.learningPack || "Personal Library")
+            + ". Strand: " + strandName(node)
             + ". Prerequisites: "
             + (prerequisiteTitles(node).length
                 ? prerequisiteTitles(node).join(", ") : "none")
@@ -1118,8 +1137,20 @@ Item {
                 }
                 Label {
                     visible: !!root.selected
+                    text: root.selected ? "Status: " + root.displayStatus(root.selected) : ""
+                }
+                Label {
+                    visible: !!root.selected
                     text: root.selected
-                        ? "Status: " + root.statusLabels[root.selected.status] : ""
+                        ? "Learning pack: " + (root.selected.learningPack || "Personal Library")
+                            + (root.selected.packArchived
+                                ? " (Archived; reviews continue)"
+                                : !root.selected.lessonScheduled
+                                    ? " (Not scheduled for new lessons; reviews continue)"
+                                    : "")
+                        : ""
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
                 }
                 Label {
                     visible: !!root.selected

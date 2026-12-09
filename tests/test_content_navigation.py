@@ -149,13 +149,11 @@ def test_case_picker_responsive_columns(case_picker, qtbot):
     assert messages == []
 
 
-@pytest.mark.parametrize("expanded", [True, False])
 @pytest.mark.parametrize("size", [(980, 640), (1440, 768), (1440, 900)])
-def test_case_picker_pagination_fits_without_scrolling(ui, qtbot, size, expanded):
+def test_case_picker_pagination_fits_without_scrolling(ui, qtbot, size):
     win, _, messages = ui
     win.setWidth(size[0])
     win.setHeight(size[1])
-    win.setProperty("menuExpanded", expanded)
     win.setProperty("page", 2)
     page = _find(win, "MockCasePage")
     for _ in range(page.property("pageCount")):
@@ -175,50 +173,47 @@ def test_case_picker_pagination_fits_without_scrolling(ui, qtbot, size, expanded
     assert messages == []
 
 
-@pytest.mark.parametrize("expanded", [True, False])
-def test_menu_icons_alignment_and_navigation(ui, qtbot, expanded):
+def test_hamburger_menu_navigation(ui, qtbot):
     win, _, messages = ui
-    win.setProperty("menuExpanded", expanded)
-    qtbot.wait(30)
-    menu = _named(win, "menuPane")
-    toggle = _named(win, "menuToggle")
-    tagline = _named(win, "appTagline")
-    assert tagline.property("text") == "Practice, Review, Apply"
-    assert tagline.property("visible") is expanded
-    toggle_image = next(obj for obj in _visual_items(toggle)
-                        if obj.metaObject().className() == "QQuickIconImage")
-    assert toggle_image.property("source").toLocalFile().endswith(
-        "panel-left-close.svg" if expanded else "panel-left-open.svg"
-    )
-    row_positions = []
-    icon_positions = []
+    button = _named(win, "navigationMenuButton")
+    menu = _named(win, "navigationMenu")
+    button_position = button.mapToItem(win.contentItem(), QPointF(0, 0))
+    assert button_position.x() + button.width() <= win.width()
+    assert button_position.y() >= 8
+    names = {obj.objectName() for obj in win.findChildren(QObject)}
+    assert not {"menuPane", "menuToggle", "appTagline"} & names
+    assert _named(win, "brandIcon").isVisible()
+    assert _named(win, "appBrandTitle").property("text") == "Repetorium"
     destinations = _value(win, "navItems")
     assert destinations == [
         "Dashboard", "Skill Map", "Library", "Settings", "About and Credits",
     ]
     page_indices = _value(win, "navPageIndices")
     assert page_indices == [0, 3, 4, 5, 6]
-    for index in range(len(destinations)):
-        item = next(obj for obj in _visual_items(menu) if obj.objectName() == f"menuItem{index}")
-        assert item.width() == menu.width() - 16
-        assert item.height() == 44
-        assert item.x() == 8
-        image = next(obj for obj in _visual_items(item) if obj.metaObject().className() == "QQuickIconImage")
-        assert image.property("source").toLocalFile().endswith(".svg")
-        assert image.width() == 20
-        center = image.mapToItem(menu, QPointF(image.width() / 2, image.height() / 2))
-        icon_positions.append(center.x())
-        assert center.y() == pytest.approx(item.y() + item.height() / 2)
-        if not expanded:
-            assert center.x() == pytest.approx(menu.width() / 2)
-        row_positions.append(item.y())
+
+    for index, destination in enumerate(destinations):
+        assert not menu.property("visible")
+        _invoke(button, "click")
+        qtbot.wait(20)
+        assert menu.property("visible")
+        menu_x = _evaluate(menu, "x")
+        menu_width = _evaluate(menu, "width")
+        assert menu_x >= win.width() - menu_width - 13
+        assert menu_x + menu_width <= win.width()
+        items = _named(menu, "navigationMenuItems")
+        item = _evaluate(items, f"itemAt({index})")
+        assert item.property("text") == destination
+        if index == 0:
+            assert _evaluate(menu, "background.color.toString()") == \
+                _evaluate(win, "brandPalette.surface.toString()")
+            assert _evaluate(item, "palette.text.toString()") == \
+                _evaluate(win, "brandPalette.foreground.toString()")
+            assert _evaluate(item, "palette.highlightedText.toString()") == \
+                _evaluate(win, "brandPalette.accent.toString()")
         _invoke(item, "click")
+        qtbot.wait(20)
         assert win.property("page") == page_indices[index]
-        assert item.property("highlighted")
-        qtbot.wait(30)
-    assert len(set(icon_positions)) == 1
-    assert all(row_positions[index + 1] - row_positions[index] == 48
-               for index in range(len(destinations) - 1))
+        assert not menu.property("visible")
     assert messages == []
 
 
@@ -249,13 +244,11 @@ def test_credits_separate_learning_software_and_project_tools(ui, qtbot):
     assert messages == []
 
 
-@pytest.mark.parametrize("expanded", [True, False])
 @pytest.mark.parametrize("size", [(980, 640), (1440, 900)])
-def test_about_page_describes_learning_software(ui, qtbot, expanded, size):
+def test_about_page_describes_learning_software(ui, qtbot, size):
     win, _, messages = ui
     win.setWidth(size[0])
     win.setHeight(size[1])
-    win.setProperty("menuExpanded", expanded)
     win.setProperty("page", 6)
     qtbot.wait(30)
     page = _named(win, "aboutPage")
@@ -288,11 +281,22 @@ def test_library_page_offers_format_instructions_and_pack_controls(ui, qtbot):
     assert _named(page, "libraryStep2Title").property("text") == "2. Import Packages"
     assert _named(page, "libraryStep3Title").property("text") == "3. Placement Check"
     assert _named(page, "libraryStep4Title").property("text") == "4. Manage Packages"
+    for step_index in range(1, 5):
+        step_info = _named(page, f"libraryStep{step_index}Info")
+        step_title = _named(page, f"libraryStep{step_index}Title")
+        step = _named(page, f"libraryStep{step_index}")
+        title_right = step_title.mapToItem(step, 0, 0).x() + step_title.width()
+        info_left = step_info.mapToItem(step, 0, 0).x()
+        assert 0 < info_left - title_right < 32
     assert _named(page, "downloadContentFormatInstructions").property("text") == \
         "Download Skills.MD"
+    step1_info = _named(page, "libraryStep1Info")
     assert "use any tools or workflow you prefer" in \
-        _named(page, "contentFormatInstructions").property("text")
-    assert "Import a ZIP" in _named(page, "contentPackSetupInstructions").property("text")
+        _evaluate(step1_info, "ToolTip.text")
+    step2_info = _named(page, "libraryStep2Info")
+    assert "Skills.MD explains the supported files and required ZIP layout" in \
+        _evaluate(step2_info, "ToolTip.text")
+    assert "choose whether to restore it" in _evaluate(step2_info, "ToolTip.text")
     assert _named(page, "importContentPack").property("text") == "Import Package"
     assert _named(page, "contentPackDeleteList") is not None
     packs = _value(page, "packState")["packs"]
@@ -324,15 +328,25 @@ def test_library_page_offers_format_instructions_and_pack_controls(ui, qtbot):
         export_all_button.mapToItem(page, 0, 0).x() + export_all_button.width()
     )
     delete_right = delete_button.mapToItem(page, 0, 0).x() + delete_button.width()
-    assert export_all_right == pytest.approx(delete_right)
+    if page.property("compactPackRows"):
+        assert export_all_right <= page.width()
+        assert delete_right <= page.width()
+    else:
+        assert export_all_right == pytest.approx(delete_right)
     suffix_dialog = _named(page, "exportAllSuffixDialog")
     default_suffix = _named(suffix_dialog, "exportAllSuffix").property("text")
     assert len(default_suffix) == 10
     assert default_suffix[4] == "-" and default_suffix[7] == "-"
-    progress_copy = _named(page, "contentPackProgressInfo").property("text")
+    progress_copy = _evaluate(step2_info, "ToolTip.text")
     assert "choose whether to restore it" in progress_copy
     assert "raw answers" in progress_copy
     assert "XP" not in progress_copy
+    step3_info = _named(page, "libraryStep3Info")
+    assert "Only consistent answers earn placement credit" in \
+        _evaluate(step3_info, "ToolTip.text")
+    step4_info = _named(page, "libraryStep4Info")
+    assert "Archive completed packs" in _evaluate(step4_info, "ToolTip.text")
+    assert "Delete removes content" in _evaluate(step4_info, "ToolTip.text")
     use_dialog = _named(page, "contentPackUseDialog")
     declaration = _named(use_dialog, "personalUseDeclaration")
     continue_button = _named(use_dialog, "contentPackUseContinue")
@@ -359,6 +373,7 @@ def test_library_page_offers_format_instructions_and_pack_controls(ui, qtbot):
     assert placement_button.isEnabled()
     _invoke(placement_button, "click")
     assert win.property("page") == 1
+    qtbot.wait(30)
     practice = _find(win, "PracticePage")
     assert _value(practice, "task")["kind"] == "diagnostic"
     assert messages == []
@@ -452,6 +467,7 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
     win, backend, messages = ui
     win.setProperty("page", 5)
     page = _find(win, "SettingsPage")
+    compact_pack_rows = page.property("compactPackRows")
     built_in = backend.contentPackState()["packs"][0]["id"]
     source = tmp_path / "ui-extra"
     (source / "graph").mkdir(parents=True)
@@ -468,6 +484,7 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
             archive.write(path, path.relative_to(source).as_posix())
     assert backend.importContentPack(QUrl.fromLocalFile(str(archive_path)).toString())["ok"]
     qtbot.wait(30)
+    compact_pack_rows = page.property("compactPackRows")
 
     def pack_control(pack_id, control_name):
         state = backend.contentPackState()
@@ -481,7 +498,29 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
     extra_row, extra_check = pack_control("ui-extra", "contentPackSelection")
     assert pack_check.property("checked")
     assert extra_check.property("checked")
-    assert "selected pack goals add up" in \
+    estimated_completion = _named(extra_row, "contentPackEstimatedCompletion_ui-extra")
+    original_estimate = estimated_completion.property("text")
+    date_prefix = (
+        "Approx Completion Date: " if compact_pack_rows
+        else "UI Extra (Approx Completion Date: "
+    )
+    assert original_estimate.startswith(date_prefix)
+    if not compact_pack_rows:
+        assert original_estimate.endswith(")")
+    estimated_date = original_estimate[len(date_prefix):]
+    if not compact_pack_rows:
+        estimated_date = estimated_date[:-1]
+    assert (
+        len(estimated_date) == 10
+        and estimated_date[2] == "/"
+        and estimated_date[5] == "/"
+        and all(part.isdigit() for part in estimated_date.split("/"))
+    )
+    if compact_pack_rows:
+        pack_title = _named(extra_row, "contentPackTitle_ui-extra")
+        assert estimated_completion.mapToItem(extra_row, 0, 0).y() > \
+            pack_title.mapToItem(extra_row, 0, 0).y()
+    assert "per-pack goals share your overall lessons-per-week target" in \
         _named(page, "contentPackModeDescription").property("text").lower()
 
     days_button = next(
@@ -513,12 +552,23 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
     assert days_button.property("text") == "Mon"
 
     _, pack_goal = pack_control(built_in, "contentPackWeeklyGoal")
-    assert days_button.mapToItem(pack_row, 0, 0).y() == pytest.approx(
-        pack_check.mapToItem(pack_row, 0, 0).y()
-    )
-    assert days_button.mapToItem(pack_row, 0, 0).y() == pytest.approx(
-        pack_goal.mapToItem(pack_row, 0, 0).y()
-    )
+    if compact_pack_rows:
+        day_center = (
+            days_button.mapToItem(pack_row, 0, 0).y() + days_button.height() / 2
+        )
+        assert day_center == pytest.approx(
+            pack_check.mapToItem(pack_row, 0, 0).y() + pack_check.height() / 2
+        )
+        assert day_center == pytest.approx(
+            pack_goal.mapToItem(pack_row, 0, 0).y() + pack_goal.height() / 2
+        )
+    else:
+        assert days_button.mapToItem(pack_row, 0, 0).y() == pytest.approx(
+            pack_check.mapToItem(pack_row, 0, 0).y()
+        )
+        assert days_button.mapToItem(pack_row, 0, 0).y() == pytest.approx(
+            pack_goal.mapToItem(pack_row, 0, 0).y()
+        )
     row_controls = [pack_check, pack_goal, days_button]
     row_bounds = [
         (item.mapToItem(pack_row, 0, 0).x(), item.width())
@@ -558,6 +608,9 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
     assert next(pack for pack in state["packs"] if pack["id"] == built_in)[
         "practiceDays"
     ] == [0]
+    extra_row, _ = pack_control("ui-extra", "contentPackSelection")
+    estimated_completion = _named(extra_row, "contentPackEstimatedCompletion_ui-extra")
+    assert estimated_completion.property("text") != original_estimate
     pack_row, pack_goal = pack_control(built_in, "contentPackWeeklyGoal")
     days_button = next(
         item for item in _visual_items(page)
@@ -582,16 +635,24 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
     }
     assert goals == {built_in: 3, "ui-extra": 2}
 
-    selected_names = {
-        pack["id"]: pack["name"]
-        for pack in backend.contentPackState()["packs"] if pack["selected"]
-    }
+    extra_progress = backend.tutor.states["ui.extra"]
+    extra_progress.status = "mastered"
+    extra_progress.due = backend.tutor.clock() - 1
+    backend.tutor.store.save_states([extra_progress])
+    backend.progressChanged.emit()
+    qtbot.wait(20)
+    extra_row, _ = pack_control("ui-extra", "contentPackSelection")
+    estimated_completion = _named(extra_row, "contentPackEstimatedCompletion_ui-extra")
+    assert estimated_completion.property("text") == (
+        "Complete" if compact_pack_rows else "UI Extra (Complete)"
+    )
+
     win.setProperty("page", 4)
     qtbot.wait(30)
-    practice_summary = _named(_find(win, "KnowledgeLibraryPage"), "activeContentPack")
-    assert practice_summary.property("text") == (
-        "Practice packs: " + " · ".join(selected_names[pack_id]
-                                        for pack_id in (built_in, "ui-extra"))
+    library_page = _find(win, "KnowledgeLibraryPage")
+    assert not any(
+        item.objectName() == "activeContentPack"
+        for item in _visual_items(library_page)
     )
 
     win.setProperty("page", 5)
@@ -611,6 +672,49 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
     state = backend.contentPackState()
     assert state["selectedPackIds"] == [built_in]
     assert state["packs"][0]["weeklyGoal"] == 8
+    assert backend.tutor.select_task("review").skill_ids == ["ui.extra"]
+
+    _, pack_goal = pack_control(built_in, "contentPackWeeklyGoal")
+    assert pack_goal.isEnabled()
+    pack_goal.setProperty("value", 0)
+    _invoke(pack_goal, "valueModified")
+    qtbot.wait(20)
+    assert next(
+        pack for pack in backend.contentPackState()["packs"]
+        if pack["id"] == built_in
+    )["weeklyGoal"] == 0
+    assert backend.tutor.select_task("review").skill_ids == ["ui.extra"]
+
+    _, pack_goal = pack_control(built_in, "contentPackWeeklyGoal")
+    pack_goal.setProperty("value", 8)
+    _invoke(pack_goal, "valueModified")
+    qtbot.wait(20)
+
+    pack_row, pack_check = pack_control(built_in, "contentPackSelection")
+    _invoke(pack_check, "click")
+    qtbot.wait(20)
+    assert backend.contentPackState()["selectedPackIds"] == []
+    assert backend.dashboard()["learningPlan"] == []
+    assert backend.dashboard()["dueCount"] == 1
+
+    _, archive_button = pack_control("ui-extra", "contentPackArchiveButton")
+    assert archive_button.property("enabled")
+    _invoke(archive_button, "click")
+    qtbot.wait(20)
+    archived_pack = next(
+        pack for pack in backend.contentPackState()["packs"]
+        if pack["id"] == "ui-extra"
+    )
+    assert archived_pack["archived"]
+    assert backend.dashboard()["dueCount"] == 1
+
+    _, archive_button = pack_control("ui-extra", "contentPackArchiveButton")
+    _invoke(archive_button, "click")
+    qtbot.wait(20)
+    assert not next(
+        pack for pack in backend.contentPackState()["packs"]
+        if pack["id"] == "ui-extra"
+    )["archived"]
     assert messages == []
 
 
@@ -650,9 +754,18 @@ def test_content_library_lists_imported_pack_delete_action(ui, qtbot, tmp_path, 
         + "\n\n".join(f"Section {index}: pack details." for index in range(80))
     )
     (pack_dir / "INFO.md").write_text(info_document, encoding="utf-8")
-    (pack_dir / "graph" / "test.yaml").write_text(yaml.safe_dump([{
-        "id": "ui.removable", "title": "Removable skill", "generator": "unit_rates",
-    }]), encoding="utf-8")
+    sample_skills = [
+        {
+            "id": "ui.removable" if index == 0 else f"ui.removable-{index}",
+            "title": f"Removable skill {index + 1}",
+            "generator": "unit_rates",
+            "lesson": [f"Lesson preview {index + 1}."],
+        }
+        for index in range(6)
+    ]
+    (pack_dir / "graph" / "test.yaml").write_text(
+        yaml.safe_dump(sample_skills), encoding="utf-8"
+    )
     archive_path = tmp_path / "ui-removable.zip"
     with zipfile.ZipFile(archive_path, "w") as archive:
         for path in pack_dir.rglob("*"):
@@ -674,11 +787,46 @@ def test_content_library_lists_imported_pack_delete_action(ui, qtbot, tmp_path, 
                          if item.objectName() == "deleteContentPackButton_ui-removable")
     export_button = next(item for item in row_children
                          if item.objectName() == "exportContentPackButton_ui-removable")
+    archive_button = next(item for item in row_children
+                          if item.objectName() == "archiveContentPackButton_ui-removable")
+    audit_button = next(item for item in row_children
+                        if item.objectName() == "auditContentPackButton_ui-removable")
     rename_button = next(item for item in row_children
                          if item.objectName() == "renameContentPackButton_ui-removable")
     info_button = next(item for item in row_children
                        if item.objectName() == "contentPackInfoButton_ui-removable")
     assert info_button.property("text") == "Info"
+    assert archive_button.property("text") == "Archive"
+    assert not archive_button.isEnabled()
+    assert audit_button.property("text") == "Audit"
+    _invoke(audit_button, "click")
+    audit_dialog = _named(page, "contentPackAuditDialog")
+    qtbot.waitUntil(lambda: audit_dialog.property("visible"))
+    qtbot.wait(30)
+    assert _named(audit_dialog, "contentPackAuditSummary").property("text") == (
+        "Random sample: 5 of 6 lessons. This preview does not change progress or your lesson plan."
+    )
+    audit_pages = _named(audit_dialog, "contentPackAuditPages")
+    first_audit_page = _evaluate(audit_pages, "itemAt(0)")
+    second_audit_page = _evaluate(audit_pages, "itemAt(1)")
+    assert first_audit_page.property("checked")
+    assert _evaluate(audit_pages, "itemAt(4)") is not None
+    close_audit = _named(audit_dialog, "closeContentPackAudit")
+    navigation = _named(audit_dialog, "contentPackAuditNavigation")
+    first_center_y = (
+        first_audit_page.mapToItem(navigation, 0, 0).y() + first_audit_page.height() / 2
+    )
+    close_center_y = (
+        close_audit.mapToItem(navigation, 0, 0).y() + close_audit.height() / 2
+    )
+    assert first_center_y == pytest.approx(close_center_y)
+    title = _named(audit_dialog, "contentPackAuditLessonTitle")
+    first_title = title.property("text")
+    _invoke(second_audit_page, "click")
+    assert second_audit_page.property("checked")
+    assert title.property("text") != first_title
+    assert _named(audit_dialog, "contentPackAuditLessonBlocks").property("count") == 1
+    _invoke(audit_dialog, "close")
     _invoke(info_button, "click")
     info_dialog = _named(page, "contentPackInfoDialog")
     qtbot.waitUntil(lambda: info_dialog.property("visible"))
@@ -689,11 +837,75 @@ def test_content_library_lists_imported_pack_delete_action(ui, qtbot, tmp_path, 
     info_scroll = _named(info_dialog, "contentPackInfoScroll")
     qtbot.waitUntil(lambda: info_scroll.property("contentHeight") > info_scroll.height())
     _invoke(info_dialog, "close")
-    button_positions = [
-        button.mapToItem(row, 0, 0).x()
-        for button in (info_button, rename_button, export_button, delete_button)
+    removable_states = [
+        state for skill_id, state in backend.tutor.states.items()
+        if backend.tutor.graph.skill_pack_ids[skill_id] == "ui-removable"
     ]
-    assert button_positions == sorted(button_positions)
+    for state in removable_states:
+        state.status = "mastered"
+    backend.tutor.store.save_states(removable_states)
+    backend.contentPacksChanged.emit()
+    qtbot.wait(20)
+    row = next(item for item in _visual_items(page)
+               if item.objectName() == "contentPackRow_ui-removable")
+    row_children = _visual_items(row)
+    info_button = next(item for item in row_children
+                       if item.objectName() == "contentPackInfoButton_ui-removable")
+    rename_button = next(item for item in row_children
+                         if item.objectName() == "renameContentPackButton_ui-removable")
+    export_button = next(item for item in row_children
+                         if item.objectName() == "exportContentPackButton_ui-removable")
+    archive_button = next(item for item in row_children
+                          if item.objectName() == "archiveContentPackButton_ui-removable")
+    delete_button = next(item for item in row_children
+                         if item.objectName() == "deleteContentPackButton_ui-removable")
+    assert archive_button.isEnabled()
+    _invoke(archive_button, "click")
+    qtbot.wait(20)
+    assert next(
+        pack for pack in backend.contentPackState()["packs"]
+        if pack["id"] == "ui-removable"
+    )["archived"]
+    row = next(item for item in _visual_items(page)
+               if item.objectName() == "contentPackRow_ui-removable")
+    row_children = _visual_items(row)
+    info_button = next(item for item in row_children
+                       if item.objectName() == "contentPackInfoButton_ui-removable")
+    rename_button = next(item for item in row_children
+                         if item.objectName() == "renameContentPackButton_ui-removable")
+    export_button = next(item for item in row_children
+                         if item.objectName() == "exportContentPackButton_ui-removable")
+    archive_button = next(item for item in row_children
+                          if item.objectName() == "archiveContentPackButton_ui-removable")
+    audit_button = next(item for item in row_children
+                        if item.objectName() == "auditContentPackButton_ui-removable")
+    delete_button = next(item for item in row_children
+                         if item.objectName() == "deleteContentPackButton_ui-removable")
+    button_positions = [
+        (
+            button.mapToItem(row, 0, 0).x(),
+            button.mapToItem(row, 0, 0).y(),
+            button.width(),
+            button.height(),
+        )
+        for button in (
+            info_button, audit_button, rename_button, export_button, archive_button,
+            delete_button,
+        )
+    ]
+    if page.property("compactPackRows"):
+        centers = [y + height / 2 for _, y, _, height in button_positions]
+        assert centers[0] == pytest.approx(centers[1])
+        assert centers[1] == pytest.approx(centers[2])
+        assert centers[3] == pytest.approx(centers[4])
+        assert centers[4] == pytest.approx(centers[5])
+        assert button_positions[3][1] > button_positions[2][1]
+        assert all(x + width <= row.width() for x, _, width, _ in button_positions)
+    else:
+        assert [x for x, _, _, _ in button_positions] == sorted(
+            x for x, _, _, _ in button_positions
+        )
+    assert archive_button.property("text") == "Unarchive"
     assert export_button.property("text") == "Export"
     assert _evaluate(delete_button, "background.color.toString()") == \
         _evaluate(page, "brandPalette.dangerSurface.toString()")
@@ -823,13 +1035,11 @@ def test_map_reflection_saves_and_restores_for_each_concept(ui, qtbot):
     assert messages == []
 
 
-@pytest.mark.parametrize("expanded", [True, False])
-@pytest.mark.parametrize("size", [(980, 640), (1440, 900)])
-def test_credits_sections_render_and_scroll_at_supported_sizes(ui, qtbot, size, expanded):
+@pytest.mark.parametrize("size", [(760, 640), (980, 640), (1440, 900)])
+def test_credits_sections_render_and_scroll_at_supported_sizes(ui, qtbot, size):
     win, _, messages = ui
     win.setWidth(size[0])
     win.setHeight(size[1])
-    win.setProperty("menuExpanded", expanded)
     win.setProperty("page", 6)
     qtbot.wait(30)
     _named(win, "aboutCreditsSections").setProperty("currentIndex", 1)

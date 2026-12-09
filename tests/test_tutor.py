@@ -89,6 +89,36 @@ def test_weekday_schedule_limits_lessons_but_not_due_reviews(conn, clock):
     assert tutor.graph.skill_pack_ids[next_lesson.skill_ids[0]] == "finance"
 
 
+def test_reviews_continue_when_lessons_are_paused_or_pack_is_unselected(conn, clock):
+    tutor = _tutor_with_pack_goals(
+        conn, clock, {"finance": 0, "biology": 5}, 5,
+    )
+    tutor.store.set("setting.content_pack_ids", ["biology"])
+    finance_skill = next(
+        skill_id for skill_id, pack_id in tutor.graph.skill_pack_ids.items()
+        if pack_id == "finance"
+    )
+    state = tutor.states[finance_skill]
+    state.status, state.due = "mastered", clock() - 1
+    tutor.store.save_states([state])
+
+    assert all(
+        tutor.graph.skill_pack_ids[skill_id] != "finance"
+        for skill_id in tutor.frontier()
+    )
+    review = tutor.select_task("review")
+    assert review.kind == "review"
+    assert review.skill_ids == [finance_skill]
+    assert tutor.dashboard()["dueCount"] == 1
+
+
+def test_dashboard_plan_is_capped_at_seven_rows(conn, clock):
+    goals = {f"pack-{index}": 1 for index in range(8)}
+    tutor = _tutor_with_pack_goals(conn, clock, goals, total_goal=8)
+
+    assert len(tutor.dashboard()["learningPlan"]) <= 7
+
+
 def test_learning_plan_advances_after_scheduled_lesson_is_completed(conn, clock):
     clock.t = datetime(2026, 12, 7, 9).timestamp()
     tutor = _tutor_with_pack_goals(conn, clock, {"finance": 7}, 7)

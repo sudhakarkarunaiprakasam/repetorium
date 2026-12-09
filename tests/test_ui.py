@@ -15,7 +15,6 @@ from PySide6.QtCore import (  # noqa: E402
     qInstallMessageHandler,
 )
 from PySide6.QtGui import QIcon  # noqa: E402
-from PySide6.QtQml import QQmlExpression, qmlContext  # noqa: E402
 from PySide6.QtQuickControls2 import QQuickStyle  # noqa: E402
 
 from repetorium.app import create_engine  # noqa: E402
@@ -320,43 +319,42 @@ def test_main_window_has_project_taskbar_icon(ui):
     assert messages == []
 
 
-def test_navigation_menu_collapses_and_expands_across_pages(ui, qtbot):
+def test_hamburger_menu_replaces_sidebar_branding(ui, qtbot):
     win, _, messages = ui
     win.setProperty("page", 3)
-    menu = next(obj for obj in win.findChildren(QObject)
-                if obj.objectName() == "menuPane")
-    toggle = next(obj for obj in win.findChildren(QObject)
-                  if obj.objectName() == "menuToggle")
-
-    assert menu.width() == 220
-    QMetaObject.invokeMethod(toggle, "click", Qt.DirectConnection)
+    button = win.findChild(QObject, "navigationMenuButton")
+    menu = win.findChild(QObject, "navigationMenu")
+    assert button is not None
+    assert menu is not None
+    assert not menu.property("visible")
+    names = {obj.objectName() for obj in win.findChildren(QObject)}
+    assert not {"menuPane", "menuToggle", "appTagline"} & names
+    brand = win.findChild(QObject, "brandIcon")
+    title = win.findChild(QObject, "appBrandTitle")
+    assert brand is not None and brand.isVisible()
+    assert title is not None and title.property("text") == "Repetorium"
+    position = button.mapToItem(win.contentItem(), 0, 0)
+    assert position.x() + button.width() <= win.width()
+    assert position.y() >= 8
+    QMetaObject.invokeMethod(button, "click", Qt.DirectConnection)
     qtbot.wait(30)
-    assert win.property("menuExpanded") is False
-    assert menu.width() == 56
+    assert menu.property("visible")
     assert win.property("page") == 3
-
-    QMetaObject.invokeMethod(toggle, "click", Qt.DirectConnection)
-    qtbot.wait(30)
-    assert win.property("menuExpanded") is True
-    assert menu.width() == 220
+    QMetaObject.invokeMethod(menu, "close", Qt.DirectConnection)
     assert messages == []
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
-def test_project_logo_loads_in_expanded_and_collapsed_menu(ui, qtbot, theme):
+def test_hamburger_and_header_branding_remain_visible(ui, qtbot, theme):
     win, _, messages = ui
     win.setProperty("theme", theme)
-    logo = next(obj for obj in win.findChildren(QObject) if obj.objectName() == "brandIcon")
-    menu = next(obj for obj in win.findChildren(QObject) if obj.objectName() == "menuPane")
-    for expanded in (True, False):
-        win.setProperty("menuExpanded", expanded)
-        qtbot.wait(30)
-        ready = QQmlExpression(qmlContext(logo), logo, "status === Image.Ready")
-        assert ready.evaluate()[0] is True
-        assert logo.isVisible()
-        assert logo.x() >= 0
-        assert logo.x() + logo.width() <= menu.width()
-        assert logo.y() + logo.height() <= 96
+    button = win.findChild(QObject, "navigationMenuButton")
+    brand = win.findChild(QObject, "brandIcon")
+    title = win.findChild(QObject, "appBrandTitle")
+    assert button is not None
+    assert button.isVisible()
+    assert brand is not None and brand.isVisible()
+    assert title is not None and title.property("text") == "Repetorium"
     assert messages == []
 
 

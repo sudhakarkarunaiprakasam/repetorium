@@ -152,27 +152,66 @@ class Tutor:
         return not st.mastered and all(
             self.states[p].mastered for p in self.graph.skills[skill_id].prereqs)
 
-    def _pack_practice_enabled(self, skill_id: str) -> bool:
-        """Whether settings include this skill's pack in practice and reviews."""
+    def _lesson_pack_enabled(self, pack_id: str) -> bool:
         selected_ids = self.store.get("setting.content_pack_ids")
-        if not isinstance(selected_ids, list):
-            return True
-        pack_id = self.graph.skill_pack_ids.get(skill_id)
-        if not pack_id:
-            return True
-        if pack_id not in selected_ids:
+        if selected_ids is not None and (
+            not isinstance(selected_ids, list)
+            or any(not isinstance(value, str) for value in selected_ids)
+        ):
+            raise ValueError("Saved learning-pack selection is invalid.")
+        if isinstance(selected_ids, list) and pack_id not in selected_ids:
+            return False
+        archived_ids = self.store.get("setting.content_pack_archived_ids", [])
+        if not isinstance(archived_ids, list) or any(
+            not isinstance(value, str) for value in archived_ids
+        ):
+            raise ValueError("Saved archived learning-pack IDs are invalid.")
+        if pack_id in archived_ids:
             return False
         goals = self.store.get("setting.content_pack_weekly_goals", {})
         if not isinstance(goals, dict):
-            return True
-        return goals.get(pack_id, 1) > 0
+            raise ValueError("Saved learning-pack weekly goals are invalid.")
+        goal = goals.get(pack_id, 1)
+        if isinstance(goal, bool) or not isinstance(goal, int) or not 0 <= goal <= 50:
+            raise ValueError("Saved learning-pack weekly goals are invalid.")
+        return goal > 0
 
-    def _pack_lesson_enabled(self, skill_id: str, weekday: int | None = None) -> bool:
-        if not self._pack_practice_enabled(skill_id):
-            return False
+    def _pack_lesson_planned(self, skill_id: str) -> bool:
         pack_id = self.graph.skill_pack_ids.get(skill_id)
         if not pack_id:
-            return True
+            selected_ids = self.store.get("setting.content_pack_ids")
+            return not isinstance(selected_ids, list) or bool(selected_ids)
+        return self._lesson_pack_enabled(pack_id)
+
+    def _lesson_pack_ids(self) -> list[str]:
+        pack_ids = list(dict.fromkeys(
+            pack_id for pack_id in self.graph.skill_pack_ids.values()
+            if isinstance(pack_id, str) and pack_id
+        ))
+        selected_ids = self.store.get("setting.content_pack_ids")
+        if isinstance(selected_ids, list):
+            pack_ids = [pack_id for pack_id in selected_ids if pack_id in pack_ids]
+        pack_ids = [
+            pack_id for pack_id in pack_ids
+            if self._lesson_pack_enabled(pack_id)
+        ]
+        has_unassigned_skills = any(
+            not self.graph.skill_pack_ids.get(skill_id) for skill_id in self.graph.skills
+        )
+        if (
+            self.graph.skills and has_unassigned_skills
+            and (not isinstance(selected_ids, list) or bool(selected_ids))
+        ):
+            pack_ids.append("__personal_library__")
+        return pack_ids
+
+    def _pack_lesson_enabled(self, skill_id: str, weekday: int | None = None) -> bool:
+        pack_id = self.graph.skill_pack_ids.get(skill_id)
+        if not pack_id:
+            selected_ids = self.store.get("setting.content_pack_ids")
+            return not isinstance(selected_ids, list) or bool(selected_ids)
+        if not self._lesson_pack_enabled(pack_id):
+            return False
         schedule = validate_pack_weekday_schedule(
             self.store.get("setting.content_pack_weekday_schedule", {})
         )
@@ -224,9 +263,6 @@ class Tutor:
             sid = queue.pop(0)
             if sid not in self.states:
                 continue
-            if not self._pack_practice_enabled(sid):
-                pending.append(sid)
-                continue
             title = self.graph.skills[sid].title
             if self.states[sid].mastered:
                 task = Task("review", [sid], f"Refresher: {title}")
@@ -251,8 +287,7 @@ class Tutor:
         return Task("quiz", picks, f"Mixed quiz · {label}", difficulty=difficulty)
 
     def _review_or_lesson(self, now: float) -> Task | None:
-        due = [sid for sid in self.scheduler.due_skills(now)
-               if self._pack_practice_enabled(sid)]
+        due = self.scheduler.due_skills(now)
         frontier = self.frontier()
         last_cat = self.category(self.history[-1][1]) if self.history else None
         recent_kinds = [k for k, _ in self.history[-2:]]
@@ -260,8 +295,7 @@ class Tutor:
             return self._due_review_task(now, due, last_cat)
         if frontier:
             return self._lesson_task(frontier)
-        mastered = [sid for sid in self.mastered()
-                    if self._pack_practice_enabled(sid)]
+        mastered = self.mastered()
         if mastered:
             best = min(mastered, key=lambda s: self.states[s].due or 0)
             return Task("review", [best], f"Review ahead: {self.graph.skills[best].title}")
@@ -271,7 +305,6 @@ class Tutor:
         self, now: float, due: list[str] | None = None, last_category: str | None = None,
     ) -> Task | None:
         due = due if due is not None else self.scheduler.due_skills(now)
-        due = [sid for sid in due if self._pack_practice_enabled(sid)]
         if not due:
             return None
         if last_category is None and self.history:
@@ -343,21 +376,9 @@ class Tutor:
         today_weekday = datetime.fromtimestamp(
             self.clock() if now is None else now
         ).weekday()
-        pack_ids = list(dict.fromkeys(
-            pack_id for pack_id in self.graph.skill_pack_ids.values()
-            if isinstance(pack_id, str) and pack_id
-        ))
-        selected_ids = self.store.get("setting.content_pack_ids")
-        if isinstance(selected_ids, list):
-            ordered_ids = [
-                pack_id for pack_id in selected_ids
-                if isinstance(pack_id, str) and pack_id in pack_ids
-            ]
-            pack_ids = ordered_ids + [
-                pack_id for pack_id in pack_ids if pack_id not in ordered_ids
-            ]
+        pack_ids = self._lesson_pack_ids()
 
-        plan_limit = max(limit, len(pack_ids))
+        plan_limit = limit
         pack_slots = []
         if pack_ids:
             lesson_goal = self.store.get("setting.lessons_per_week_goal", 5)
@@ -372,7 +393,10 @@ class Tutor:
             weights = []
             goals_by_pack = {}
             for pack_id in pack_ids:
-                goal = saved_goals.get(pack_id, 1)
+                goal = (
+                    lesson_goal if pack_id == "__personal_library__"
+                    else saved_goals.get(pack_id, 1)
+                )
                 if (
                     isinstance(goal, bool) or not isinstance(goal, int)
                     or not 0 <= goal <= 50
@@ -400,7 +424,9 @@ class Tutor:
                 return slots
 
             if lesson_goal > limit:
-                pack_slots = pack_ids + weighted_slots(plan_limit - len(pack_ids))
+                pack_slots = pack_ids[:plan_limit] + weighted_slots(
+                    max(0, plan_limit - len(pack_ids))
+                )
             else:
                 pack_slots = (
                     weighted_slots(lesson_goal)
@@ -456,12 +482,18 @@ class Tutor:
                 and self._pack_lesson_enabled(skill_id, weekday)
                 and all(prerequisite in planned
                         for prerequisite in self.graph.skills[skill_id].prereqs)
+                    and (
+                        self.graph.skill_pack_ids.get(skill_id)
+                        or "__personal_library__"
+                    ) in pack_ids
             ]
 
         first_task = self._lesson_task(self.frontier())
         if first_task is not None:
             first_skill = first_task.skill_ids[0]
-            first_pack = self.graph.skill_pack_ids.get(first_skill)
+            first_pack = (
+                self.graph.skill_pack_ids.get(first_skill) or "__personal_library__"
+            )
             today_slots = day_slots.get(0, [])
             slot_index = next(
                 (
@@ -870,10 +902,7 @@ class Tutor:
     # ----- reporting -----
     def dashboard(self) -> dict:
         now = self.clock()
-        due = {
-            skill_id for skill_id in self.scheduler.due_skills(now)
-            if self._pack_practice_enabled(skill_id)
-        }
+        due = set(self.scheduler.due_skills(now))
         frontier = set(self.frontier())
         recommended_task = self._review_or_lesson(now)
         recommended_action = (
@@ -897,7 +926,6 @@ class Tutor:
                 skill_id for skill_id, state in self.states.items()
                 if state.mastered and state.due is not None
                 and now < state.due <= upcoming_review_limit
-                and self._pack_practice_enabled(skill_id)
             ),
             key=lambda skill_id: self.states[skill_id].due or 0,
         )
@@ -917,6 +945,7 @@ class Tutor:
             "mastered": len(self.mastered()),
             "total": len(self.graph.skills),
             "available": len(available_lessons),
+            "lessonPlanPackCount": len(self._lesson_pack_ids()),
             "recommendedAction": recommended_action,
             "diagnosticDone": bool(self.store.get("diagnostic_done", False)),
             "learningPlan": [
@@ -928,7 +957,7 @@ class Tutor:
                  "day": day,
                  "available": (
                      self.is_available(skill_id)
-                     and self._pack_practice_enabled(skill_id)
+                     and self._pack_lesson_planned(skill_id)
                  )}
                 for skill_id, day in learning_plan
             ],
@@ -950,6 +979,11 @@ class Tutor:
 
     def knowledge_map(self) -> dict:
         now = self.clock()
+        archived_pack_ids = self.store.get("setting.content_pack_archived_ids", [])
+        if not isinstance(archived_pack_ids, list) or any(
+            not isinstance(value, str) for value in archived_pack_ids
+        ):
+            raise ValueError("Saved archived learning-pack IDs are invalid.")
         related = {skill_id: [] for skill_id in self.graph.skills}
         for template in self.graph.case_templates.values():
             skill_ids = {question["skill"] for question in template.raw.get("questions", [])}
@@ -968,6 +1002,12 @@ class Tutor:
                 status = "due"
             nodes.append({"id": sid, "title": s.title, "category": s.category,
                           "depth": self.graph.depth[sid], "status": status,
+                          "learningPack": self.graph.skill_pack_names.get(
+                              sid, "Personal Library"
+                          ),
+                          "packArchived": self.graph.skill_pack_ids.get(sid) in
+                              archived_pack_ids,
+                          "lessonScheduled": self._pack_lesson_planned(sid),
                           "definition": s.guide.get("definition", s.lesson[0] if s.lesson else ""),
                           "guide": s.guide, "lesson": s.lesson,
                           "domains": s.domains, "sources": s.sources,

@@ -11,6 +11,10 @@ ScrollView {
     property bool messageIsError: false
     property bool messageCopied: false
     property var packState: backend.contentPackState()
+    property string pendingAuditPackName: ""
+    property var pendingAuditLessons: []
+    property int pendingAuditTotal: 0
+    property int pendingAuditIndex: 0
     property bool includeProgressSnapshot: backend.getSetting(
         "include_export_progress_snapshot", true)
     property string pendingDeleteId: ""
@@ -29,8 +33,7 @@ ScrollView {
     property var pendingPackConflicts: []
     property string pendingIncomingPackName: ""
     readonly property var brandPalette: Theme.palette
-    readonly property var selectedPracticePackNames: (root.packState.packs || [])
-        .filter(pack => pack.selected).map(pack => pack.name)
+    readonly property bool compactPackRows: root.availableWidth < 900
     signal placementCheckRequested()
     contentWidth: availableWidth
 
@@ -43,6 +46,11 @@ ScrollView {
 
     function schedulePackStateRefresh() {
         if (root.active) packStateRefresh.restart()
+    }
+
+    function togglePackArchived(packId, archived) {
+        root.showMessage(backend.setContentPackArchived(packId, archived))
+        root.refreshPackState()
     }
 
     Timer {
@@ -190,6 +198,25 @@ ScrollView {
         pendingInfoPackName = packName
         pendingPackInfo = result.document || ""
         packInfoDialog.open()
+    }
+
+    function auditPack(packId, packName) {
+        const result = backend.auditContentPack(packId)
+        if (!result.ok) {
+            showMessage(result)
+            return
+        }
+        pendingAuditPackName = result.packName || packName
+        pendingAuditLessons = result.lessons || []
+        pendingAuditTotal = Number(result.totalLessons || 0)
+        pendingAuditIndex = 0
+        auditScroll.ScrollBar.vertical.position = 0
+        auditDialog.open()
+    }
+
+    function selectAuditLesson(index) {
+        pendingAuditIndex = index
+        auditScroll.ScrollBar.vertical.position = 0
     }
 
     Connections {
@@ -372,6 +399,109 @@ ScrollView {
     }
 
     Dialog {
+        id: auditDialog
+        objectName: "contentPackAuditDialog"
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 48, 880)
+        height: Math.min(root.height - 40, 740)
+        modal: true
+        title: "Lesson quality audit: " + root.pendingAuditPackName
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                objectName: "contentPackAuditSummary"
+                text: root.pendingAuditLessons.length
+                    ? "Random sample: " + root.pendingAuditLessons.length + " of "
+                        + root.pendingAuditTotal
+                        + (root.pendingAuditTotal === 1 ? " lesson. " : " lessons. ")
+                        + "This preview does not change progress or your lesson plan."
+                    : "No authored lesson content is available to sample in this pack."
+                color: root.brandPalette.mutedForeground
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            ScrollView {
+                id: auditScroll
+                objectName: "contentPackAuditScroll"
+                contentWidth: availableWidth
+                clip: true
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                ColumnLayout {
+                    width: auditScroll.availableWidth
+                    spacing: 8
+                    Label {
+                        objectName: "contentPackAuditLessonTitle"
+                        visible: !!root.pendingAuditLessons.length
+                        text: root.pendingAuditLessons.length
+                            ? root.pendingAuditLessons[root.pendingAuditIndex].title : ""
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+                    Label {
+                        visible: !!root.pendingAuditLessons.length
+                        text: root.pendingAuditLessons.length
+                            ? root.pendingAuditLessons[root.pendingAuditIndex].category : ""
+                        color: root.brandPalette.mutedForeground
+                        font.pixelSize: 12
+                        Layout.fillWidth: true
+                    }
+                    Label {
+                        visible: !!root.pendingAuditLessons.length
+                            && !(root.pendingAuditLessons[root.pendingAuditIndex].lesson || []).length
+                        text: "No authored lesson content is available for this concept."
+                        color: root.brandPalette.mutedForeground
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+                    Repeater {
+                        objectName: "contentPackAuditLessonBlocks"
+                        model: root.pendingAuditLessons.length
+                            ? root.pendingAuditLessons[root.pendingAuditIndex].lesson || [] : []
+                        delegate: ContentBlock {
+                            required property var modelData
+                            block: modelData
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                objectName: "contentPackAuditNavigation"
+                spacing: 6
+                Repeater {
+                    objectName: "contentPackAuditPages"
+                    model: root.pendingAuditLessons.length
+                    delegate: ToolButton {
+                        required property int index
+                        objectName: "contentPackAuditPage_" + (index + 1)
+                        text: String(index + 1)
+                        checkable: true
+                        checked: index === root.pendingAuditIndex
+                        Accessible.name: "Show lesson sample " + (index + 1)
+                        onClicked: root.selectAuditLesson(index)
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                Label {
+                    visible: root.pendingAuditLessons.length > 0
+                    text: "Lesson " + (root.pendingAuditIndex + 1) + " of "
+                        + root.pendingAuditLessons.length
+                    color: root.brandPalette.mutedForeground
+                }
+                Button {
+                    objectName: "closeContentPackAudit"
+                    text: "Close"
+                    onClicked: auditDialog.close()
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: deletePackDialog
         objectName: "deleteContentPackDialog"
         anchors.centerIn: Overlay.overlay
@@ -381,7 +511,7 @@ ScrollView {
         standardButtons: Dialog.Cancel | Dialog.Yes
         contentItem: Label {
             objectName: "deleteContentPackConfirmation"
-            text: "Delete " + root.pendingDeleteName + "? Learner progress remains in your profile. If this pack is active, practice switches to the remaining pack(s)."
+            text: "Delete " + root.pendingDeleteName + "? This removes its content and stops its reviews. Learner progress remains in your profile."
             wrapMode: Text.WordWrap
         }
         onAccepted: {
@@ -521,14 +651,6 @@ ScrollView {
             font.weight: Font.DemiBold
             Layout.topMargin: 32
         }
-        Label {
-            objectName: "activeContentPack"
-            text: root.selectedPracticePackNames.length
-                  ? "Practice packs: " + root.selectedPracticePackNames.join(" · ")
-                  : "No practice packs selected"
-            wrapMode: Text.WordWrap
-            Layout.fillWidth: true
-        }
 
         Card {
             objectName: "libraryStep1"
@@ -537,18 +659,22 @@ ScrollView {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 12
-                Label {
-                    objectName: "libraryStep1Title"
-                    text: "1. Download Skills.MD"
-                    font.pixelSize: 18
-                    font.weight: Font.DemiBold
+                RowLayout {
                     Layout.fillWidth: true
-                }
-                Label {
-                    objectName: "contentFormatInstructions"
-                    text: "Download the format instructions and use them with content you already have. They explain how to map it to Repetorium's library structure and validation rules; use any tools or workflow you prefer."
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
+                    Label {
+                        objectName: "libraryStep1Title"
+                        text: "1. Download Skills.MD"
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                    }
+                    ToolButton {
+                        objectName: "libraryStep1Info"
+                        text: "Info"
+                        Accessible.name: "Information about Skills.MD"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Download the format instructions and use them with content you already have. They explain how to map it to Repetorium's library structure and validation rules; use any tools or workflow you prefer."
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 Button {
                     objectName: "downloadContentFormatInstructions"
@@ -565,12 +691,23 @@ ScrollView {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 12
-                Label {
-                    objectName: "libraryStep2Title"
-                    text: "2. Import Packages"
-                    font.pixelSize: 18
-                    font.weight: Font.DemiBold
+                RowLayout {
                     Layout.fillWidth: true
+                    Label {
+                        objectName: "libraryStep2Title"
+                        text: "2. Import Packages"
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                    }
+                    ToolButton {
+                        objectName: "libraryStep2Info"
+                        text: "Info"
+                        Accessible.name: "Information about importing and exporting packs"
+                        ToolTip.visible: hovered
+                        ToolTip.text: (root.packState.packs || []).length
+                            + " package(s) available. Export or manage packages below; choose lesson packs in Settings.\n\nPackage exports include a point-in-time mastery, review, streak, daily progress and study-time, and lifetime progress snapshot. After import, choose whether to restore it. Question-level attempt history, raw answers, and personal notes are not included.\n\nSkills.MD explains the supported files and required ZIP layout. Reviews continue for every installed pack."
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -579,26 +716,6 @@ ScrollView {
                         text: "Import Package"
                         onClicked: root.confirmPackAction("import")
                     }
-                }
-                Label {
-                    text: (root.packState.packs || []).length
-                          + " package(s) available. Export or manage each package below; choose practice packages in Settings."
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                }
-                Label {
-                    objectName: "contentPackProgressInfo"
-                    text: "Package exports include a point-in-time mastery, review, streak, daily progress and study-time, and lifetime progress snapshot. After import, choose whether to restore it. Question-level attempt history, raw answers, and personal notes are not included."
-                    color: root.brandPalette.mutedForeground
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                }
-                Label {
-                    objectName: "contentPackSetupInstructions"
-                    text: "The instructions describe the files Repetorium can use and the required ZIP layout. Import a ZIP here, then choose a single package or mixed practice in Settings."
-                    color: root.brandPalette.mutedForeground
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
                 }
                 RowLayout {
                     visible: root.message.length > 0
@@ -630,18 +747,22 @@ ScrollView {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 12
-                Label {
-                    objectName: "libraryStep3Title"
-                    text: "3. Placement Check"
-                    font.pixelSize: 18
-                    font.weight: Font.DemiBold
+                RowLayout {
                     Layout.fillWidth: true
-                }
-                Label {
-                    text: "Estimate which skills you already know. Only consistent answers earn placement credit; unsure or guessed answers are inconclusive."
-                    color: root.brandPalette.mutedForeground
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
+                    Label {
+                        objectName: "libraryStep3Title"
+                        text: "3. Placement Check"
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                    }
+                    ToolButton {
+                        objectName: "libraryStep3Info"
+                        text: "Info"
+                        Accessible.name: "Information about the placement check"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Estimate which skills you already know. Only consistent answers earn placement credit; unsure or guessed answers are inconclusive."
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 Button {
                     objectName: "startPlacementCheck"
@@ -659,20 +780,28 @@ ScrollView {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 12
-                Label {
-                    objectName: "libraryStep4Title"
-                    text: "4. Manage Packages"
-                    font.pixelSize: 18
-                    font.weight: Font.DemiBold
-                    Layout.fillWidth: true
-                }
                 RowLayout {
                     Layout.fillWidth: true
                     Label {
-                        text: "Save each installed pack as its own ZIP in one folder."
-                        color: root.brandPalette.mutedForeground
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
+                        objectName: "libraryStep4Title"
+                        text: "4. Manage Packages"
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                    }
+                    ToolButton {
+                        objectName: "libraryStep4Info"
+                        text: "Info"
+                        Accessible.name: "Information about managing learning packs"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Save each installed pack as its own ZIP in one folder. Archive completed packs to stop scheduling new lessons while keeping reviews; Delete removes content and stops its reviews. Learner progress remains in your profile."
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Item {
+                        visible: !root.compactPackRows
+                        Layout.fillWidth: !root.compactPackRows
                     }
                     CheckBox {
                         objectName: "includeExportProgressSnapshot"
@@ -698,31 +827,53 @@ ScrollView {
                     id: packDeleteList
                     objectName: "contentPackDeleteList"
                     model: root.packState.packs || []
-                    delegate: RowLayout {
+                    delegate: GridLayout {
                         required property var modelData
                         objectName: "contentPackRow_" + modelData.id
                         Layout.fillWidth: true
-                        spacing: 12
+                        columns: root.compactPackRows ? 3 : 7
+                        columnSpacing: 8
+                        rowSpacing: 6
 
                         Label {
                             objectName: "contentPackName_" + modelData.id
                             text: modelData.name
                             font.weight: Font.DemiBold
                             wrapMode: Text.WordWrap
+                            Layout.row: 0
+                            Layout.column: 0
+                            Layout.columnSpan: root.compactPackRows ? 3 : 1
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                         }
                         Button {
                             objectName: "contentPackInfoButton_" + modelData.id
                             text: "Info"
                             Accessible.name: "View info for " + modelData.name
-                            Layout.alignment: Qt.AlignRight
+                            Layout.row: root.compactPackRows ? 1 : 0
+                            Layout.column: root.compactPackRows ? 0 : 1
+                            Layout.fillWidth: root.compactPackRows
                             onClicked: root.showPackInfo(modelData.id, modelData.name)
+                        }
+                        Button {
+                            objectName: "auditContentPackButton_" + modelData.id
+                            text: "Audit"
+                            Accessible.name: "Audit up to five random lessons in "
+                                + modelData.name
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Preview up to five random lessons before scheduling this pack."
+                            Layout.row: root.compactPackRows ? 1 : 0
+                            Layout.column: root.compactPackRows ? 1 : 2
+                            Layout.fillWidth: root.compactPackRows
+                            onClicked: root.auditPack(modelData.id, modelData.name)
                         }
                         Button {
                             objectName: "renameContentPackButton_" + modelData.id
                             text: "Rename"
                             Accessible.name: "Rename " + modelData.name
-                            Layout.alignment: Qt.AlignRight
+                            Layout.row: root.compactPackRows ? 1 : 0
+                            Layout.column: root.compactPackRows ? 2 : 3
+                            Layout.fillWidth: root.compactPackRows
                             onClicked: {
                                 root.pendingRenameId = modelData.id
                                 root.pendingRenameName = modelData.name
@@ -736,15 +887,33 @@ ScrollView {
                             objectName: "exportContentPackButton_" + modelData.id
                             text: "Export"
                             Accessible.name: "Export " + modelData.name
-                            Layout.alignment: Qt.AlignRight
+                            Layout.row: root.compactPackRows ? 2 : 0
+                            Layout.column: root.compactPackRows ? 0 : 4
+                            Layout.fillWidth: root.compactPackRows
                             onClicked: root.confirmPackExport(modelData.id, modelData.name)
+                        }
+                        Button {
+                            objectName: "archiveContentPackButton_" + modelData.id
+                            text: modelData.archived ? "Unarchive" : "Archive"
+                            Accessible.name: (modelData.archived ? "Unarchive " : "Archive ")
+                                + modelData.name
+                            enabled: modelData.archived
+                                || Number(modelData.remainingLessons || 0) === 0
+                            ToolTip.visible: hovered && !enabled
+                            ToolTip.text: "Finish all lessons before archiving. Reviews will continue."
+                            Layout.row: root.compactPackRows ? 2 : 0
+                            Layout.column: root.compactPackRows ? 1 : 5
+                            Layout.fillWidth: root.compactPackRows
+                            onClicked: root.togglePackArchived(modelData.id, !modelData.archived)
                         }
                         Button {
                             id: deletePackButton
                             objectName: "deleteContentPackButton_" + modelData.id
                             text: "Delete"
                             Accessible.name: "Delete " + modelData.name
-                            Layout.alignment: Qt.AlignRight
+                            Layout.row: root.compactPackRows ? 2 : 0
+                            Layout.column: root.compactPackRows ? 2 : 6
+                            Layout.fillWidth: root.compactPackRows
                             hoverEnabled: true
                             background: Rectangle {
                                 radius: Theme.controlRadius
@@ -780,12 +949,6 @@ ScrollView {
                 Label {
                     visible: (root.packState.packs || []).length === 0
                     text: "No packages are available to delete."
-                    color: root.brandPalette.mutedForeground
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                }
-                Label {
-                    text: "Use the button beside a package to delete it. Deleting the active package automatically switches practice to another installed package; learner progress remains in your profile."
                     color: root.brandPalette.mutedForeground
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true

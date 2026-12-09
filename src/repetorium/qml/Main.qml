@@ -8,14 +8,13 @@ ApplicationWindow {
     id: win
     width: 1280
     height: 820
-    minimumWidth: 980
+    minimumWidth: 720
     minimumHeight: 640
     visible: true
     title: "Repetorium — Personal Knowledge"
 
     property string theme: backend.getSetting("theme", "light")
     property int page: 0
-    property bool menuExpanded: true
     readonly property var brandPalette: BrandColors.forTheme(theme)
 
     // The singleton is the reactive theme bus for the whole app.
@@ -134,149 +133,68 @@ ApplicationWindow {
         }
     }
 
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        Pane {
-            id: menuPane
-            objectName: "menuPane"
-            Layout.fillHeight: true
-            Layout.preferredWidth: win.menuExpanded ? 220 : 56
-            Layout.minimumWidth: win.menuExpanded ? 220 : 56
-            Layout.maximumWidth: win.menuExpanded ? 220 : 56
-            padding: 0
-
-            // Sidebar well with a hairline trailing divider (HIG sidebar /
-            // Fluent NavigationView anatomy) instead of an elevated sheet.
-            background: Rectangle {
-                color: win.brandPalette.sidebar
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.right: parent.right
-                    width: Theme.borderWidth
-                    color: win.brandPalette.rowDivider
-                }
+        RowLayout {
+            id: appToolbar
+            objectName: "appToolbar"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 64
+            Layout.leftMargin: 16
+            Layout.rightMargin: 12
+            spacing: 10
+            Image {
+                id: brandIcon
+                objectName: "brandIcon"
+                source: "icons/repetorium.svg"
+                sourceSize.width: 64
+                sourceSize.height: 64
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                Accessible.role: Accessible.Graphic
+                Accessible.name: "Repetorium logo"
             }
-
-            ColumnLayout {
-                anchors.fill: parent
-                spacing: 4
-
-                Item {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 96
-                    Image {
-                        id: brandIcon
-                        objectName: "brandIcon"
-                        source: "icons/repetorium.svg"
-                        width: 32
-                        height: 32
-                        x: win.menuExpanded ? 20 : 12
-                        y: win.menuExpanded ? 16 : 56
-                        sourceSize.width: 64
-                        sourceSize.height: 64
-                        Accessible.role: Accessible.Graphic
-                        Accessible.name: "Repetorium logo"
-                    }
-                    Label {
-                        visible: win.menuExpanded
-                        text: "Repetorium"
-                        font.pixelSize: 18
-                        font.weight: Font.DemiBold
-                        anchors.left: brandIcon.right
-                        anchors.leftMargin: 8
-                        anchors.right: menuToggle.left
-                        anchors.rightMargin: 4
-                        anchors.verticalCenter: menuToggle.verticalCenter
-                        elide: Text.ElideRight
-                    }
-                    ToolButton {
-                        id: menuToggle
-                        objectName: "menuToggle"
-                        width: 40
-                        height: 40
-                        anchors.top: parent.top
-                        anchors.topMargin: 12
-                        anchors.right: parent.right
-                        anchors.rightMargin: 8
-                        icon.source: win.menuExpanded ? "icons/panel-left-close.svg" : "icons/panel-left-open.svg"
-                        icon.width: 20
-                        icon.height: 20
-                        icon.color: Theme.palette.foreground
-                        Accessible.name: win.menuExpanded ? "Collapse menu" : "Expand menu"
-                        ToolTip.visible: hovered
-                        ToolTip.text: win.menuExpanded ? "Collapse menu" : "Expand menu"
-                        onClicked: win.menuExpanded = !win.menuExpanded
-                    }
-                    Label {
-                        objectName: "appTagline"
-                        visible: win.menuExpanded
-                        text: "Practice, Review, Apply"
-                        font.pixelSize: 12
-                        color: win.brandPalette.mutedForeground
-                        anchors.left: parent.left
-                        anchors.leftMargin: 20
-                        anchors.top: menuToggle.bottom
-                        anchors.topMargin: 4
-                    }
-                }
-                Repeater {
-                    model: win.navItems
-                    delegate: ItemDelegate {
-                        id: menuItem
-                        objectName: "menuItem" + index
-                        required property string modelData
-                        required property int index
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.maximumWidth: menuPane.width - 16
-                        Layout.leftMargin: 8
-                        Layout.rightMargin: 8
-                        Layout.preferredHeight: 44
-                        text: modelData
-                        display: win.menuExpanded ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
-                        font.pixelSize: 14
-                        spacing: 12
-                        leftPadding: win.menuExpanded ? 12 : 10
-                        rightPadding: win.menuExpanded ? 12 : 10
-                        icon.source: "icons/" + win.navIcons[index] + ".svg"
-                        icon.width: 20
-                        icon.height: 20
-                        icon.color: win.page === win.navPageIndices[index]
-                                    ? Theme.palette.accent : Theme.palette.foreground
-                        highlighted: win.page === win.navPageIndices[index]
-                        palette.text: win.page === win.navPageIndices[index]
-                                      ? Theme.palette.accent : Theme.palette.foreground
-                        palette.highlightedText: win.page === win.navPageIndices[index]
-                                                  ? Theme.palette.accent
-                                                  : Theme.palette.foreground
-                        Accessible.name: modelData
-                        ToolTip.visible: !win.menuExpanded && hovered
-                        ToolTip.text: modelData
-                        background: Rectangle {
-                            radius: Theme.controlRadius
-                            color: win.page === win.navPageIndices[menuItem.index]
-                                   ? Theme.overlay(0.07)
-                                   : menuItem.hovered ? Theme.overlay(0.05) : "transparent"
-
-                            // Fluent-style selection pill beside the active item.
-                            Rectangle {
-                                visible: win.page === win.navPageIndices[menuItem.index]
-                                anchors.left: parent.left
-                                anchors.leftMargin: 4
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 3
-                                height: 16
-                                radius: 1.5
-                                color: Theme.palette.accent
-                            }
+            Label {
+                objectName: "appBrandTitle"
+                text: "Repetorium"
+                font.pixelSize: 18
+                font.weight: Font.DemiBold
+                color: win.brandPalette.foreground
+            }
+            Item { Layout.fillWidth: true }
+            ToolButton {
+                id: navigationMenuButton
+                objectName: "navigationMenuButton"
+                Layout.preferredWidth: 44
+                Layout.preferredHeight: 44
+                Layout.alignment: Qt.AlignRight | Qt.AlignBottom
+                Layout.bottomMargin: 3
+                Accessible.name: "Open navigation menu"
+                ToolTip.visible: hovered
+                ToolTip.text: "Navigate to a page"
+                contentItem: Column {
+                    width: 20
+                    spacing: 4
+                    anchors.centerIn: parent
+                    Repeater {
+                        model: 3
+                        delegate: Rectangle {
+                            required property int index
+                            width: 20
+                            height: 2
+                            radius: 1
+                            color: win.brandPalette.foreground
                         }
-                        onClicked: win.page = win.navPageIndices[index]
                     }
                 }
-                Item { Layout.fillHeight: true }
+                background: Rectangle {
+                    radius: Theme.controlRadius
+                    color: navigationMenuButton.down ? Theme.overlay(0.12)
+                        : navigationMenuButton.hovered ? Theme.overlay(0.06) : "transparent"
+                }
+                onClicked: navigationMenu.open()
             }
         }
 
@@ -307,6 +225,60 @@ ApplicationWindow {
                 onThemeChosen: t => win.theme = t
             }
             AboutCreditsPage {}
+        }
+    }
+
+    Menu {
+        id: navigationMenu
+        objectName: "navigationMenu"
+        parent: Overlay.overlay
+        x: win.width - width - 12
+        y: appToolbar.height
+        width: 240
+        padding: 4
+        palette.window: win.brandPalette.surface
+        palette.windowText: win.brandPalette.foreground
+        palette.text: win.brandPalette.foreground
+        palette.button: win.brandPalette.surface
+        palette.buttonText: win.brandPalette.foreground
+        palette.highlight: win.brandPalette.controlSurface
+        palette.highlightedText: win.brandPalette.accent
+        background: Rectangle {
+            radius: Theme.controlRadius
+            color: win.brandPalette.surface
+            border.color: win.brandPalette.rowDivider
+            border.width: Theme.borderWidth
+        }
+        Repeater {
+            objectName: "navigationMenuItems"
+            model: win.navItems
+            delegate: MenuItem {
+                id: navigationMenuItem
+                objectName: "menuItem" + index
+                required property string modelData
+                required property int index
+                text: modelData
+                icon.source: "icons/" + win.navIcons[index] + ".svg"
+                icon.width: 20
+                icon.height: 20
+                icon.color: win.page === win.navPageIndices[index]
+                    ? Theme.palette.accent : Theme.palette.foreground
+                highlighted: win.page === win.navPageIndices[index]
+                hoverEnabled: true
+                palette.text: win.brandPalette.foreground
+                palette.highlightedText: win.brandPalette.accent
+                background: Rectangle {
+                    radius: Theme.controlRadius
+                    color: navigationMenuItem.highlighted
+                        ? Theme.overlay(0.10)
+                        : navigationMenuItem.hovered ? Theme.overlay(0.06) : "transparent"
+                }
+                Accessible.name: modelData
+                onTriggered: {
+                    win.page = win.navPageIndices[index]
+                    navigationMenu.close()
+                }
+            }
         }
     }
 }

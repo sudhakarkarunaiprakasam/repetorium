@@ -9,7 +9,7 @@ from repetorium.cases.coach import CaseCoach
 from repetorium.engine.store import Store
 from repetorium.engine.tutor import Tutor
 from repetorium.library import open_progress
-from repetorium.packs import load_selected_library
+from repetorium.packs import load_review_library
 from repetorium.paths import CONTENT_DIR, QML_DIR
 from repetorium.ui.backend import Backend
 
@@ -52,7 +52,7 @@ def main() -> int:
 
     connection = open_progress(CONTENT_DIR)
     try:
-        graph = load_selected_library(Store(connection))
+        graph = load_review_library(Store(connection))
         tutor = Tutor(connection, graph)
         backend = Backend(tutor, CaseCoach(tutor))
         engine = create_engine(backend)

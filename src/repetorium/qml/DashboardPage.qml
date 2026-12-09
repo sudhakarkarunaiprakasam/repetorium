@@ -470,7 +470,9 @@ ScrollView {
                 rows: root.planRows
                 showDaysColumn: true
                 emptyText: root.info.total
-                           ? "All available lessons are complete. New lessons appear as your library grows."
+                           ? (Number(root.info.lessonPlanPackCount || 0) === 0
+                               ? "No new lessons are scheduled. Reviews continue for installed packs."
+                               : "All available lessons are complete. New lessons appear as your library grows.")
                            : "Your plan will appear once learning material is added."
             }
             OverviewPanel {

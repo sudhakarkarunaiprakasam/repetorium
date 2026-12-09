@@ -18,6 +18,7 @@ from repetorium.packs import (
     export_pack,
     import_pack,
     list_packs,
+    load_review_library,
     load_selected_library,
     make_export_snapshot,
 )
@@ -84,6 +85,44 @@ def test_import_export_content_pack_round_trip(monkeypatch, tmp_path):
         assert "banks/questions.yaml" in archive.namelist()
         assert "repetorium-export.json" in archive.namelist()
         assert all(not name.startswith("round-trip/") for name in archive.namelist())
+
+
+def test_audit_samples_five_lessons_without_changing_progress_or_tutor_rng(
+    conn, monkeypatch, tmp_path,
+):
+    monkeypatch.setenv("REPETORIUM_DATA_DIR", str(tmp_path / "profile"))
+    source = write_pack(tmp_path / "audit", "audit-pack", "audit.skill-0")
+    skills = [
+        {
+            "id": f"audit.skill-{index}",
+            "title": f"Audit skill {index}",
+            "generator": "unit_rates",
+            "lesson": [f"Lesson preview {index}."],
+        }
+        for index in range(7)
+    ]
+    (source / "graph" / "concepts.yaml").write_text(
+        yaml.safe_dump(skills), encoding="utf-8"
+    )
+    import_pack(zip_directory(source, tmp_path / "audit.zip"))
+    tutor = Tutor(conn)
+    backend = Backend(tutor, CaseCoach(tutor))
+    random_state = tutor.rng.getstate()
+    progress_before = tutor.store.load_states([skill["id"] for skill in skills])
+
+    audit = backend.auditContentPack("audit-pack")
+
+    assert audit["ok"]
+    assert audit["totalLessons"] == 7
+    assert len(audit["lessons"]) == 5
+    sampled_ids = [lesson["id"] for lesson in audit["lessons"]]
+    assert len(set(sampled_ids)) == 5
+    assert set(sampled_ids) <= {skill["id"] for skill in skills}
+    assert all(lesson["lesson"] for lesson in audit["lessons"])
+    assert tutor.rng.getstate() == random_state
+    assert tutor.store.load_states(sampled_ids) == {
+        skill_id: progress_before[skill_id] for skill_id in sampled_ids
+    }
 
 
 @pytest.mark.parametrize(
@@ -671,15 +710,18 @@ def test_backend_switches_packs_without_losing_existing_skill_progress(conn, mon
     backend = Backend(tutor, CaseCoach(tutor))
     state = backend.tutor.states["sample.root"]
     state.status = "mastered"
+    state.due = backend.tutor.clock() - 1
     backend.tutor.store.save_states([state])
     built_in = next(pack["id"] for pack in list_packs() if pack["builtIn"])
 
     switched = backend.configureContentPacks("single", "extra-practice")
     assert switched["ok"]
-    assert set(backend.tutor.states) == {"extra.metric"}
+    assert {"extra.metric", "sample.root"} <= set(backend.tutor.states)
+    assert backend.tutor.select_task("review").skill_ids == ["sample.root"]
     restored = backend.configureContentPacks("single", built_in)
     assert restored["ok"]
     assert backend.tutor.states["sample.root"].mastered
+    assert "extra.metric" in backend.tutor.states
     assert backend.tutor.store.get("setting.content_pack_id") == built_in
 
 
@@ -699,9 +741,14 @@ def test_backend_selects_a_subset_and_keeps_pack_goals_within_total(
 
     assert selected["ok"], selected
     built_in_skills = set(load_selected_library(Store(conn), "single", built_in).skills)
-    assert set(backend.tutor.graph.skills) == built_in_skills | {"extra.metric"}
+    all_skills = built_in_skills | {
+        "extra.metric", "unused.metric",
+    }
+    assert set(backend.tutor.graph.skills) == all_skills
+    assert set(load_review_library(Store(conn)).skills) == all_skills
     state = content_pack_state(backend.tutor.store)
     assert state["selectedPackIds"] == [built_in, "extra-practice"]
+    assert state["configuredPackIds"] == [built_in, "extra-practice"]
     expected_names = {pack["id"]: pack["name"] for pack in state["packs"]}
     assert backend.tutor.graph.skill_pack_ids["extra.metric"] == "extra-practice"
     assert all(
@@ -742,10 +789,92 @@ def test_backend_selects_a_subset_and_keeps_pack_goals_within_total(
     backend.setSetting("lessons_per_week_goal", 8)
     state = content_pack_state(backend.tutor.store)
     assert sum(pack["weeklyGoal"] for pack in state["packs"] if pack["selected"]) == 8
-    assert backend.configureContentPackSelection([])["error"]
-    assert content_pack_state(backend.tutor.store)["selectedPackIds"] == [
-        built_in, "extra-practice",
-    ]
+    assert backend.configureContentPackSelection(["extra-practice"])["ok"]
+    assert backend.setPackWeeklyGoal("extra-practice", 0)["ok"]
+    assert next(
+        pack for pack in content_pack_state(backend.tutor.store)["packs"]
+        if pack["id"] == "extra-practice"
+    )["weeklyGoal"] == 0
+    assert backend.tutor.frontier() == []
+    assert backend.setPackWeeklyGoal("extra-practice", 8)["ok"]
+    assert backend.configureContentPackSelection([])["ok"]
+    state = content_pack_state(backend.tutor.store)
+    assert state["selectedPackIds"] == []
+    assert state["mode"] == "none"
+    assert set(backend.tutor.graph.skills) == built_in_skills | {
+        "extra.metric", "unused.metric",
+    }
+    unused_state = backend.tutor.states["unused.metric"]
+    unused_state.status = "mastered"
+    unused_state.due = backend.tutor.clock() - 1
+    backend.tutor.store.save_states([unused_state])
+    assert backend.tutor.select_task("review").skill_ids == ["unused.metric"]
+    assert backend.tutor.dashboard()["dueCount"] == 1
+    assert backend.deleteContentPack("unselected-pack")["ok"]
+    assert "unused.metric" not in backend.tutor.graph.skills
+    assert backend.tutor.dashboard()["dueCount"] == 0
+    assert backend.tutor.store.load_states(["unused.metric"])[
+        "unused.metric"
+    ].mastered
+
+
+def test_archiving_completed_pack_keeps_reviews_and_restores_lesson_schedule(
+    conn, monkeypatch, tmp_path,
+):
+    monkeypatch.setenv("REPETORIUM_DATA_DIR", str(tmp_path / "profile"))
+    extra = write_pack(tmp_path / "extra", "archivable-pack", "archivable.skill")
+    import_pack(zip_directory(extra, tmp_path / "archivable.zip"))
+    tutor = Tutor(conn)
+    backend = Backend(tutor, CaseCoach(tutor))
+    built_in = next(pack["id"] for pack in list_packs() if pack["builtIn"])
+    assert backend.configureContentPackSelection([built_in, "archivable-pack"])["ok"]
+    assert backend.setPackWeeklyGoal("archivable-pack", 2)["ok"]
+    assert backend.setPackPracticeDays("archivable-pack", [0, 2])["ok"]
+
+    assert backend.setContentPackArchived("archivable-pack", True)["error"]
+    skill_state = backend.tutor.states["archivable.skill"]
+    skill_state.status = "mastered"
+    skill_state.due = backend.tutor.clock() - 1
+    backend.tutor.store.save_states([skill_state])
+    assert backend.setContentPackArchived("archivable-pack", True)["ok"]
+
+    state = content_pack_state(backend.tutor.store)
+    archived = next(pack for pack in state["packs"] if pack["id"] == "archivable-pack")
+    assert archived["archived"]
+    assert not archived["selected"]
+    assert archived["weeklyGoal"] == 0
+    assert backend.tutor.store.get("setting.content_pack_weekday_schedule")[
+        "archivable-pack"
+    ] == [0, 2]
+    assert backend.tutor.select_task("review").skill_ids == ["archivable.skill"]
+    dashboard = backend.tutor.dashboard()
+    assert dashboard["dueCount"] == 1
+    assert all(
+        backend.tutor.graph.skill_pack_ids[lesson["id"]] != "archivable-pack"
+        for lesson in dashboard["learningPlan"]
+    )
+    map_node = next(
+        node for node in backend.tutor.knowledge_map()["nodes"]
+        if node["id"] == "archivable.skill"
+    )
+    assert map_node["packArchived"]
+    assert not map_node["lessonScheduled"]
+    assert map_node["status"] == "due"
+
+    assert backend.setContentPackArchived("archivable-pack", False)["ok"]
+    restored = next(
+        pack for pack in content_pack_state(backend.tutor.store)["packs"]
+        if pack["id"] == "archivable-pack"
+    )
+    assert restored["selected"]
+    assert restored["weeklyGoal"] == 2
+    assert restored["practiceDays"] == [0, 2]
+    assert backend.deleteContentPack("archivable-pack")["ok"]
+    assert "archivable.skill" not in backend.tutor.graph.skills
+    assert backend.tutor.dashboard()["dueCount"] == 0
+    assert backend.tutor.store.load_states(["archivable.skill"])[
+        "archivable.skill"
+    ].mastered
 
 
 def test_deleting_any_pack_switches_practice_and_preserves_progress(

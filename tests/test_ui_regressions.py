@@ -753,10 +753,8 @@ def test_dashboard_fits_or_scrolls_without_clipping(ui, qtbot, size):
     assert messages == []
 
 
-@pytest.mark.parametrize("menu_expanded", [True, False])
-def test_dashboard_reflows_without_overlap_in_narrow_window(ui, qtbot, menu_expanded):
+def test_dashboard_reflows_without_overlap_in_narrow_window(ui, qtbot):
     win, _, messages = ui
-    win.setProperty("menuExpanded", menu_expanded)
     win.setWidth(560)
     win.setHeight(760)
     win.setProperty("page", 0)

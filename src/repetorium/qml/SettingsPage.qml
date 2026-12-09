@@ -21,6 +21,7 @@ ScrollView {
     property int mixedQuizEvery: Number(backend.getSetting("mixed_quiz_every", 8))
     property int mixedQuizSize: Number(backend.getSetting("mixed_quiz_size", 5))
     readonly property var brandPalette: Theme.palette
+    readonly property bool compactPackRows: root.availableWidth < 900
     readonly property var themeOptions: BrandColors.themeOptions
     readonly property var reviewGrowthFactors: [1.5, 1.75, 2, 2.25, 2.5, 2.75, 3]
     readonly property var weekdayLabels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -29,8 +30,10 @@ ScrollView {
     ]
     readonly property int packDaysColumnWidth: 120
     readonly property int packGoalColumnWidth: 120
+    readonly property int packActionColumnWidth: 96
     readonly property int packNameColumnWidth: Math.max(
-        80, root.contentWidth - 64 - root.packDaysColumnWidth - root.packGoalColumnWidth - 16
+        80, root.contentWidth - 64 - root.packDaysColumnWidth
+            - root.packGoalColumnWidth - root.packActionColumnWidth - 24
     )
     signal themeChosen(string theme)
     contentWidth: availableWidth
@@ -51,7 +54,10 @@ ScrollView {
             if (root.active) root.refreshContentPackState()
         }
         function onProgressChanged() {
-            if (root.active) root.refreshAdaptiveSettings()
+            if (root.active) {
+                root.refreshAdaptiveSettings()
+                root.refreshPackLessonProgress()
+            }
         }
     }
 
@@ -69,6 +75,34 @@ ScrollView {
         packPracticeDays = updatedDays
     }
 
+    function refreshPackLessonProgress() {
+        const remainingLessons = backend.contentPackLessonProgress()
+        const updatedPacks = (packState.packs || []).map(function(pack) {
+            return Object.assign({}, pack, {
+                remainingLessons: remainingLessons[pack.id]
+            })
+        })
+        packState = Object.assign({}, packState, {packs: updatedPacks})
+    }
+
+    function estimatedCompletion(pack) {
+        if (pack.archived)
+            return "Archived; reviews continue"
+        const remainingLessons = Number(pack.remainingLessons || 0)
+        if (remainingLessons === 0)
+            return "Complete"
+        const weeklyGoal = Number(pack.weeklyGoal)
+        if (!pack.selected || weeklyGoal <= 0)
+            return "No new lessons scheduled; reviews continue"
+        const daysRemaining = Math.ceil(remainingLessons * 7 / weeklyGoal)
+        const estimatedDate = new Date()
+        estimatedDate.setDate(estimatedDate.getDate() + daysRemaining)
+        const day = ("0" + estimatedDate.getDate()).slice(-2)
+        const month = ("0" + (estimatedDate.getMonth() + 1)).slice(-2)
+        return "Approx Completion Date: " + day + "/" + month + "/" +
+            estimatedDate.getFullYear()
+    }
+
     function refreshAdaptiveSettings() {
         masteryStreak = Number(backend.getSetting("mastery_streak", 3))
         reviewGrowthFactor = Number(backend.getSetting("review_growth_factor", 2.5))
@@ -83,17 +117,17 @@ ScrollView {
         const index = selectedIds.indexOf(packId)
         if (selected && index === -1)
             selectedIds.push(packId)
-        else if (!selected && index !== -1) {
-            if (selectedIds.length === 1) {
-                root.packMessage = "Select at least one learning pack to practice."
-                root.refreshContentPackState()
-                return
-            }
+        else if (!selected && index !== -1)
             selectedIds.splice(index, 1)
-        }
         const result = backend.configureContentPackSelection(selectedIds)
         root.refreshContentPackState()
         root.packMessage = result.error || result.message || ""
+    }
+
+    function togglePackArchived(packId, archived) {
+        const result = backend.setContentPackArchived(packId, archived)
+        root.refreshContentPackState()
+        root.packMessage = result.error || ""
     }
 
     function changePackWeeklyGoal(packId, goal) {
@@ -420,7 +454,7 @@ ScrollView {
             GridLayout {
                 visible: (root.packState.packs || []).length > 0
                 Layout.fillWidth: true
-                columns: 3
+                columns: 4
                 columnSpacing: 8
                 Label {
                     objectName: "contentPackHeading"
@@ -453,6 +487,16 @@ ScrollView {
                     Layout.row: 0
                     Layout.preferredWidth: root.packGoalColumnWidth
                 }
+                Label {
+                    objectName: "contentPackArchiveHeading"
+                    text: "Pack status"
+                    color: root.brandPalette.mutedForeground
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    Layout.column: 3
+                    Layout.row: 0
+                    Layout.preferredWidth: root.packActionColumnWidth
+                }
             }
             Repeater {
                 objectName: "contentPackRepeater"
@@ -467,28 +511,70 @@ ScrollView {
                     property bool practiceDaysPopupVisible: practiceDaysPopup.visible
                     objectName: "contentPackRow_" + modelData.id
                     Layout.fillWidth: true
-                    columns: 3
+                    columns: 4
                     columnSpacing: 8
                     CheckBox {
                         id: packCheckBox
                         objectName: "contentPackSelection_" + modelData.id
                         text: modelData.name
-                        checked: root.packState.selectedPackIds.indexOf(modelData.id) !== -1
+                        checked: modelData.selected
+                        enabled: !modelData.archived
                         onToggled: root.changePackSelection(modelData.id, checked)
-                        Accessible.name: "Practice " + modelData.name
+                        Accessible.name: "Schedule new lessons from " + modelData.name
                         Layout.column: 0
                         Layout.row: 0
                         Layout.preferredWidth: root.packNameColumnWidth
                         Layout.maximumWidth: root.packNameColumnWidth
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        contentItem: Label {
-                            leftPadding: packCheckBox.indicator.width + packCheckBox.spacing
-                            text: packCheckBox.text
-                            font: packCheckBox.font
-                            color: root.brandPalette.foreground
-                            elide: Text.ElideRight
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            implicitHeight: root.compactPackRows
+                                ? packTitleLabel.implicitHeight
+                                    + estimatedCompletionLabel.implicitHeight
+                                : inlinePackLabel.implicitHeight
+                            Label {
+                                id: inlinePackLabel
+                                objectName: (root.compactPackRows
+                                    ? "contentPackInlineTitle_"
+                                    : "contentPackEstimatedCompletion_") + modelData.id
+                                anchors.fill: parent
+                                visible: !root.compactPackRows
+                                leftPadding: packCheckBox.indicator.width + packCheckBox.spacing
+                                text: packCheckBox.text + " (" +
+                                    root.estimatedCompletion(modelData) + ")"
+                                font: packCheckBox.font
+                                color: root.brandPalette.foreground
+                                elide: Text.ElideRight
+                            }
+                            ColumnLayout {
+                                visible: root.compactPackRows
+                                anchors.fill: parent
+                                spacing: 0
+                                Label {
+                                    id: packTitleLabel
+                                    objectName: "contentPackTitle_" + modelData.id
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    leftPadding: packCheckBox.indicator.width
+                                        + packCheckBox.spacing
+                                    text: packCheckBox.text
+                                    font: packCheckBox.font
+                                    color: root.brandPalette.foreground
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    id: estimatedCompletionLabel
+                                    objectName: "contentPackEstimatedCompletion_" + modelData.id
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    leftPadding: packCheckBox.indicator.width
+                                        + packCheckBox.spacing
+                                    text: root.estimatedCompletion(modelData)
+                                    color: root.brandPalette.mutedForeground
+                                    font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                }
+                            }
                         }
                     }
                     Button {
@@ -561,10 +647,12 @@ ScrollView {
                         Layout.minimumWidth: 90
                         Layout.preferredWidth: root.packGoalColumnWidth
                         Layout.maximumWidth: root.packGoalColumnWidth
-                        enabled: root.packState.selectedPackIds.length > 1
+                        enabled: root.packState.selectedPackIds.length > 0
                         from: 0
                         to: root.weeklyLessonGoal
-                        editable: true
+                        stepSize: root.packState.selectedPackIds.length === 1
+                            ? root.weeklyLessonGoal : 1
+                        editable: root.packState.selectedPackIds.length > 1
                         value: modelData.weeklyGoal
                         onValueModified: root.changePackWeeklyGoal(modelData.id, value)
                         Accessible.name: modelData.name + " lessons per week"
@@ -575,13 +663,29 @@ ScrollView {
                         Layout.row: 0
                         Layout.preferredWidth: root.packGoalColumnWidth
                     }
+                    Button {
+                        objectName: "contentPackArchiveButton_" + packId
+                        text: modelData.archived ? "Unarchive" : "Archive"
+                        Layout.column: 3
+                        Layout.row: 0
+                        Layout.preferredWidth: root.packActionColumnWidth
+                        enabled: modelData.archived
+                            || Number(modelData.remainingLessons || 0) === 0
+                        Accessible.name: (modelData.archived ? "Unarchive " : "Archive ")
+                            + packName
+                        ToolTip.visible: hovered && !enabled
+                        ToolTip.text: "Finish all lessons before archiving. Reviews will continue."
+                        onClicked: root.togglePackArchived(packId, !modelData.archived)
+                    }
                 }
             }
             Label {
                 objectName: "contentPackModeDescription"
-                text: root.packState.mode === "none"
-                    ? "No content packs are installed. Import a pack from Library to begin practicing."
-                    : "Choose one or more installed packs. Selected pack goals add up to your lessons-per-week goal; a goal of 0 pauses lessons and reviews from that pack. Choose up to each pack's Lessons/Week goal days for new lessons; due reviews remain available on any day. Changing packs ends the current session; progress is preserved."
+                text: (root.packState.packs || []).length === 0
+                    ? "No content packs are installed. Import a pack from Library to begin learning."
+                    : root.packState.selectedPackIds.length === 0
+                        ? "No new lessons are scheduled. Reviews continue for every installed pack."
+                        : "Choose packs for new lessons. Per-pack goals share your overall lessons-per-week target; a goal of 0 pauses that pack's new lessons. Reviews continue for every installed pack, on any day. Archive completed packs to remove them from lesson planning while keeping reviews. Changing lesson packs ends the current session; progress is preserved."
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: root.brandPalette.mutedForeground

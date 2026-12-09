@@ -1,5 +1,6 @@
 """QObject bridge exposing the tutor and case coach to QML."""
 
+import random
 import re
 import sqlite3
 import tempfile
@@ -20,7 +21,6 @@ from repetorium.engine.pack_schedule import (
 )
 from repetorium.engine.tutor import Tutor
 from repetorium.generators.base import describe_response
-from repetorium.library import load_library
 from repetorium.packs import (
     DuplicatePackError,
     allocate_pack_weekly_goals,
@@ -29,6 +29,7 @@ from repetorium.packs import (
     export_pack,
     import_pack,
     list_packs,
+    load_review_library,
     load_selected_library,
     make_export_snapshot,
     prune_composed_libraries,
@@ -112,16 +113,7 @@ class Backend(QObject):
     @Slot(result="QVariantMap")
     def reloadContent(self) -> dict:
         try:
-            selection = content_pack_state(self.tutor.store)
-            direct_library = any(
-                (self.tutor.graph.content_dir / name).is_file()
-                for name in ("library.yaml", "pack.yaml")
-            )
-            graph = (
-                load_library(self.tutor.graph.content_dir)
-                if direct_library and selection["mode"] == "single"
-                else load_selected_library(self.tutor.store)
-            )
+            graph = load_review_library(self.tutor.store)
             tutor = Tutor(self.tutor.store.conn, graph, clock=self.tutor.clock)
             coach = CaseCoach(tutor)
             skill_exam = SkillExamCoach(tutor)
@@ -136,9 +128,82 @@ class Backend(QObject):
     @Slot(result="QVariantMap")
     def contentPackState(self) -> dict:
         try:
-            return content_pack_state(self.tutor.store)
+            state = content_pack_state(self.tutor.store)
+            remaining_lessons = self._packRemainingLessons()
+            for pack in state["packs"]:
+                pack["remainingLessons"] = remaining_lessons.get(pack["id"])
+            return state
         except (ContentError, OSError, ValueError, RuntimeError) as error:
             return self._error(error)
+
+    def _packRemainingLessons(self) -> dict[str, int]:
+        remaining = {pack_id: 0 for pack_id in self.tutor.graph.skill_pack_ids.values()}
+        for skill_id, pack_id in self.tutor.graph.skill_pack_ids.items():
+            if not self.tutor.states[skill_id].mastered:
+                remaining[pack_id] += 1
+        return remaining
+
+    @Slot(result="QVariantMap")
+    def contentPackLessonProgress(self) -> dict[str, int]:
+        return self._packRemainingLessons()
+
+    @Slot(str, bool, result="QVariantMap")
+    @report_errors()
+    def setContentPackArchived(self, pack_id: str, archived: bool) -> dict:
+        state = content_pack_state(self.tutor.store)
+        pack = next((entry for entry in state["packs"] if entry["id"] == pack_id), None)
+        if pack is None:
+            raise ContentError(f"Content pack {pack_id!r} is not installed.")
+        previous_goals = self.tutor.store.get("setting.content_pack_weekly_goals", {})
+        previous_pack_goal = (
+            previous_goals.get(pack_id, pack["weeklyGoal"])
+            if pack["archived"] else pack["weeklyGoal"]
+        )
+        if archived and not pack["archived"]:
+            remaining = self._packRemainingLessons().get(pack_id, 0)
+            if remaining:
+                raise ContentError(
+                    f"Finish all lessons in {pack['name']} before archiving it."
+                )
+        archived_ids = self.tutor.store.get("setting.content_pack_archived_ids", [])
+        if archived:
+            if pack_id not in archived_ids:
+                archived_ids.append(pack_id)
+        else:
+            archived_ids = [value for value in archived_ids if value != pack_id]
+        total_goal = self.tutor.store.get("setting.lessons_per_week_goal", 5)
+        with transaction(self.tutor.store.conn):
+            self.tutor.store.set("setting.content_pack_archived_ids", archived_ids)
+            updated_state = content_pack_state(self.tutor.store)
+            if (
+                not archived and pack["configured"]
+                and len(updated_state["selectedPackIds"]) > 1
+            ):
+                goals = allocate_pack_weekly_goals(
+                    total_goal,
+                    updated_state["selectedPackIds"],
+                    previous_goals,
+                    pack_id,
+                    min(previous_pack_goal, total_goal),
+                )
+            else:
+                goals = allocate_pack_weekly_goals(
+                    total_goal, updated_state["selectedPackIds"], previous_goals
+                )
+            saved_goals = {**previous_goals, **goals}
+            weekday_schedule = limit_pack_weekday_schedule(
+                self.tutor.store.get("setting.content_pack_weekday_schedule", {}),
+                saved_goals,
+                updated_state["configuredPackIds"],
+            )
+            self.tutor.store.set_many({
+                "setting.content_pack_weekly_goals": saved_goals,
+                "setting.content_pack_weekday_schedule": weekday_schedule,
+            })
+        self.contentPacksChanged.emit()
+        self.contentChanged.emit()
+        self.progressChanged.emit()
+        return {"ok": True, "archived": archived}
 
     @Slot(str, result="QVariantMap")
     def contentPackInfo(self, pack_id: str) -> dict:
@@ -147,6 +212,32 @@ class Backend(QObject):
             return {"ok": True, "document": document or ""}
         except (ContentError, OSError, ValueError, RuntimeError) as error:
             return self._error(error)
+
+    @Slot(str, result="QVariantMap")
+    @report_errors()
+    def auditContentPack(self, pack_id: str) -> dict:
+        state = content_pack_state(self.tutor.store)
+        pack = next((entry for entry in state["packs"] if entry["id"] == pack_id), None)
+        if pack is None:
+            raise ContentError(f"Content pack {pack_id!r} is not installed.")
+        graph = load_selected_library(self.tutor.store, selected_ids=[pack_id])
+        lessons = [skill for skill in graph.skills.values() if skill.lesson]
+        sampled = random.SystemRandom().sample(lessons, min(5, len(lessons)))
+        return {
+            "ok": True,
+            "packId": pack_id,
+            "packName": pack["name"],
+            "totalLessons": len(lessons),
+            "lessons": [
+                {
+                    "id": skill.id,
+                    "title": skill.title,
+                    "category": graph.category_title(skill.category),
+                    "lesson": skill.lesson,
+                }
+                for skill in sampled
+            ],
+        }
 
     def _packNameOverrides(self) -> dict[str, str]:
         overrides = self.tutor.store.get("setting.content_pack_name_overrides", {})
@@ -254,22 +345,20 @@ class Backend(QObject):
         }
 
     def _finishPackImport(self, pack: dict, current: dict) -> dict:
-        if current["mode"] == "none" or (
-            len(current["selectedPackIds"]) == len(current["packs"])
-        ):
-            selected_ids = (
-                [pack["id"]]
-                if current["mode"] == "none"
-                else [*current["selectedPackIds"], pack["id"]]
-            )
-            result = self.configureContentPackSelection(selected_ids)
-            if "error" in result:
-                try:
-                    remove_imported_pack(pack["id"])
-                except (ContentError, OSError) as error:
-                    return self._error(error)
-                self.contentPacksChanged.emit()
-                return result
+        if current["mode"] == "none":
+            selected_ids = [pack["id"]]
+        elif len(current["selectedPackIds"]) == len(current["packs"]):
+            selected_ids = [*current["selectedPackIds"], pack["id"]]
+        else:
+            selected_ids = current["selectedPackIds"]
+        result = self.configureContentPackSelection(selected_ids)
+        if "error" in result:
+            try:
+                remove_imported_pack(pack["id"])
+            except (ContentError, OSError) as error:
+                return self._error(error)
+            self.contentPacksChanged.emit()
+            return result
         renamed_existing = pack.get("renamedExisting", [])
         if renamed_existing:
             name_overrides = self._packNameOverrides()
@@ -277,6 +366,14 @@ class Backend(QObject):
                 entry["id"]: entry["name"] for entry in renamed_existing
             })
             self.tutor.store.set("setting.content_pack_name_overrides", name_overrides)
+            state = content_pack_state(self.tutor.store)
+            pack_names = {entry["id"]: entry["name"] for entry in state["packs"]}
+            self.tutor.graph.skill_pack_names = {
+                skill_id: pack_names[assigned_pack_id]
+                for skill_id, assigned_pack_id in self.tutor.graph.skill_pack_ids.items()
+                if assigned_pack_id in pack_names
+            }
+            self.contentChanged.emit()
         self.contentPacksChanged.emit()
         message = f"Imported {pack['name']} ({pack['skills']} skills)."
         if pack["snapshotIncluded"]:
@@ -470,7 +567,7 @@ class Backend(QObject):
                 selected_id for selected_id in state["selectedPackIds"]
                 if selected_id.casefold() != pack_id.casefold()
             ]
-            was_selected = len(selected_ids) != len(state["selectedPackIds"])
+            was_selected = pack["selected"]
             delete_pack(pack["id"])
             name_overrides = self._packNameOverrides()
             if pack["id"] in name_overrides:
@@ -485,15 +582,26 @@ class Backend(QObject):
             )
             weekday_schedule.pop(pack["id"], None)
             self.tutor.store.set("setting.content_pack_weekday_schedule", weekday_schedule)
+            archived_ids = self.tutor.store.get("setting.content_pack_archived_ids", [])
+            archived_ids = [
+                value for value in archived_ids if value.casefold() != pack_id.casefold()
+            ]
+            self.tutor.store.set(
+                "setting.content_pack_archived_ids",
+                archived_ids,
+            )
             remaining = list_packs()
             if not remaining:
                 result = self.configureContentPacks("none", "")
-            elif was_selected:
-                if not selected_ids:
-                    selected_ids = [remaining[0]["id"]]
-                result = self.configureContentPackSelection(selected_ids)
             else:
-                result = {"ok": True}
+                if not selected_ids and was_selected:
+                    next_pack = next(
+                        (entry for entry in remaining if entry["id"] not in archived_ids),
+                        None,
+                    )
+                    if next_pack is not None:
+                        selected_ids = [next_pack["id"]]
+                result = self.configureContentPackSelection(selected_ids)
             self.contentPacksChanged.emit()
             if "error" in result:
                 return result
@@ -502,8 +610,9 @@ class Backend(QObject):
         return {
             "ok": True,
             "message": (
-                f"Deleted {pack['name']}. Learner progress is retained in the profile."
-                if remaining else f"Deleted {pack['name']}. Import a content pack to start practicing."
+                f"Deleted {pack['name']}. Review scheduling has stopped; "
+                "learner progress is retained in the profile."
+                if remaining else f"Deleted {pack['name']}. Import a content pack to continue learning."
             ),
         }
 
@@ -529,7 +638,26 @@ class Backend(QObject):
     @report_errors()
     def configureContentPackSelection(self, selected_ids: list) -> dict:
         try:
-            state = content_pack_state(self.tutor.store, selected_ids=selected_ids)
+            requested_state = content_pack_state(
+                self.tutor.store, selected_ids=selected_ids
+            )
+            current_state = content_pack_state(self.tutor.store)
+            archived_selected_ids = {
+                pack_id
+                for pack_id in current_state["configuredPackIds"]
+                if next(
+                    pack for pack in current_state["packs"]
+                    if pack["id"] == pack_id
+                )["archived"]
+            }
+            requested_ids = set(requested_state["configuredPackIds"])
+            configured_ids = [
+                pack["id"] for pack in current_state["packs"]
+                if pack["id"] in requested_ids or pack["id"] in archived_selected_ids
+            ]
+            state = content_pack_state(
+                self.tutor.store, selected_ids=configured_ids
+            )
             selected_ids = state["selectedPackIds"]
             total_goal = self.tutor.store.get("setting.lessons_per_week_goal", 5)
             previous_goals = self.tutor.store.get("setting.content_pack_weekly_goals", {})
@@ -538,17 +666,17 @@ class Backend(QObject):
             weekday_schedule = limit_pack_weekday_schedule(
                 self.tutor.store.get("setting.content_pack_weekday_schedule", {}),
                 saved_goals,
-                selected_ids,
+                state["configuredPackIds"],
             )
             mode = "single" if len(selected_ids) == 1 else "mixed"
             pack_id = selected_ids[0] if selected_ids else ""
-            graph = load_selected_library(self.tutor.store, selected_ids=selected_ids)
+            graph = load_review_library(self.tutor.store)
             tutor = Tutor(self.tutor.store.conn, graph, clock=self.tutor.clock)
             coach = CaseCoach(tutor)
             skill_exam = SkillExamCoach(tutor)
             with transaction(self.tutor.store.conn):
                 self.tutor.store.set_many({
-                    "setting.content_pack_ids": selected_ids,
+                    "setting.content_pack_ids": state["configuredPackIds"],
                     "setting.content_pack_mode": "none" if not selected_ids else mode,
                     "setting.content_pack_id": pack_id,
                     "setting.content_pack_weekly_goals": saved_goals,
@@ -557,7 +685,7 @@ class Backend(QObject):
         except (ContentError, OSError, sqlite3.Error, ValueError, RuntimeError) as error:
             return self._error(error)
         self.tutor, self.coach, self.skill_exam = tutor, coach, skill_exam
-        message = "Practice library updated. Progress is preserved."
+        message = "Lesson plan updated. Reviews continue for installed packs; progress is preserved."
         try:
             prune_composed_libraries(self.tutor.graph.content_dir)
         except (ContentError, OSError) as error:

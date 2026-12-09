@@ -1061,6 +1061,8 @@ def allocate_pack_weekly_goals(
             raise ContentError(f"A learning-pack goal must be an integer from 0 to {total}.")
         others = [pack_id for pack_id in selected_ids if pack_id != fixed_pack_id]
         if not others:
+            if fixed_goal == 0:
+                return {fixed_pack_id: 0}
             if fixed_goal != total:
                 raise ContentError("The only selected learning pack must use the total weekly goal.")
             return {fixed_pack_id: total}
@@ -1070,6 +1072,12 @@ def allocate_pack_weekly_goals(
     else:
         if not selected_ids:
             return {}
+        if (
+            len(selected_ids) == 1
+            and selected_ids[0] in previous
+            and previous[selected_ids[0]] == 0
+        ):
+            return {selected_ids[0]: 0}
         weights = [previous.get(pack_id, 1) for pack_id in selected_ids]
         others = selected_ids
         remainder = total
@@ -1109,7 +1117,7 @@ def content_pack_state(
             raise ContentError("No content packs are installed. Import a pack before selecting practice.")
         return {
             "packs": [], "mode": "none", "packId": "", "selectedPackIds": [],
-            "activeName": "No content packs installed",
+            "configuredPackIds": [], "activeName": "No content packs installed",
         }
     name_overrides = store.get("setting.content_pack_name_overrides", {})
     if not isinstance(name_overrides, dict) or any(
@@ -1130,13 +1138,17 @@ def content_pack_state(
             requested = [pack["id"] for pack in packs]
         elif mode == "single":
             requested = [pack_id] if pack_id is not None else []
+        elif mode == "none":
+            requested = []
         else:
             raise ContentError(f"Unknown content-pack practice mode: {mode!r}")
     else:
         requested = store.get("setting.content_pack_ids")
         if requested is None:
             saved_mode = store.get("setting.content_pack_mode", "single")
-            if saved_mode == "mixed":
+            if saved_mode == "none":
+                requested = []
+            elif saved_mode == "mixed":
                 requested = [pack["id"] for pack in packs]
             else:
                 legacy_id = store.get("setting.content_pack_id", packs[0]["id"])
@@ -1153,10 +1165,19 @@ def content_pack_state(
         unknown = next(value for value in requested if value not in valid_ids)
         raise ContentError(f"Selected content pack {unknown!r} is not installed.")
     chosen_ids = [pack["id"] for pack in packs if pack["id"] in requested]
-    if not chosen_ids:
-        if selected_ids is not None or mode is not None:
-            raise ContentError("Select at least one installed learning pack.")
+    if not chosen_ids and requested and selected_ids is None and mode is None:
         chosen_ids = [packs[0]["id"]]
+    archived_ids = store.get("setting.content_pack_archived_ids", [])
+    if (
+        not isinstance(archived_ids, list)
+        or any(not isinstance(value, str) for value in archived_ids)
+        or len(set(archived_ids)) != len(archived_ids)
+    ):
+        raise ContentError("Saved archived learning-pack IDs are invalid.")
+    archived_ids = [pack["id"] for pack in packs if pack["id"] in archived_ids]
+    lesson_ids = [
+        pack_id for pack_id in chosen_ids if pack_id not in archived_ids
+    ]
     total = store.get("setting.lessons_per_week_goal", 5)
     if isinstance(total, bool) or not isinstance(total, int) or not 1 <= total <= 50:
         raise ContentError("Saved lessons per week goal is invalid.")
@@ -1169,30 +1190,81 @@ def content_pack_state(
         for key, value in saved_goals.items()
     ):
         raise ContentError("Saved learning-pack weekly goals are invalid.")
-    goals = allocate_pack_weekly_goals(total, chosen_ids, saved_goals)
+    goals = allocate_pack_weekly_goals(total, lesson_ids, saved_goals)
     saved_schedule = validate_pack_weekday_schedule(
         store.get("setting.content_pack_weekday_schedule", {})
     )
     for pack in packs:
-        pack["selected"] = pack["id"] in chosen_ids
+        pack["selected"] = pack["id"] in lesson_ids
+        pack["configured"] = pack["id"] in chosen_ids
+        pack["archived"] = pack["id"] in archived_ids
         pack["weeklyGoal"] = goals.get(pack["id"], 0)
         day_limit = min(pack["weeklyGoal"], 7)
         pack["practiceDays"] = saved_schedule.get(
             pack["id"], list(range(day_limit))
         )[:day_limit]
-    selected_mode = "single" if len(chosen_ids) == 1 else "mixed"
-    primary_id = chosen_ids[0]
+    selected_mode = (
+        "none" if not lesson_ids
+        else "single" if len(lesson_ids) == 1
+        else "mixed"
+    )
+    primary_id = lesson_ids[0] if lesson_ids else ""
     active = (
         next(pack["label"] for pack in packs if pack["id"] == primary_id)
-        if selected_mode == "single" else "Selected Learning Packs"
+        if selected_mode == "single"
+        else "No lesson packs scheduled" if selected_mode == "none"
+        else "Selected Learning Packs"
     )
     return {
         "packs": packs,
         "mode": selected_mode,
         "packId": primary_id,
-        "selectedPackIds": chosen_ids,
+        "selectedPackIds": lesson_ids,
+        "configuredPackIds": chosen_ids,
         "activeName": active,
     }
+
+
+def load_review_library(store) -> KnowledgeGraph:
+    state = content_pack_state(store)
+    if not state["packs"]:
+        return KnowledgeGraph([], data_dir() / "empty-library")
+
+    if store.get("setting.content_pack_ids") is None:
+        store.set("setting.content_pack_ids", state["configuredPackIds"])
+    saved_goals = store.get("setting.content_pack_weekly_goals", {})
+    initialized_goals = {
+        **saved_goals,
+        **{
+            pack["id"]: pack["weeklyGoal"]
+            for pack in state["packs"] if pack["selected"]
+        },
+    }
+    if initialized_goals != saved_goals:
+        store.set("setting.content_pack_weekly_goals", initialized_goals)
+
+    all_ids = [pack["id"] for pack in state["packs"]]
+    packs_by_id = {pack["id"]: pack for pack in state["packs"]}
+    directories = [
+        _directory_for_pack(packs_by_id[pack_id]) for pack_id in all_ids
+    ]
+    if len(directories) == 1:
+        graph = _load_validated_library(directories[0])
+        graph.skill_pack_ids = {
+            skill_id: all_ids[0] for skill_id in graph.skills
+        }
+    else:
+        graph = _compose_libraries(directories)
+        if not graph.skill_pack_ids:
+            all_pack_state = {**state, "selectedPackIds": all_ids}
+            graph.skill_pack_ids = _selected_skill_pack_ids(all_pack_state)
+    pack_names = {pack["id"]: pack["name"] for pack in state["packs"]}
+    graph.skill_pack_names = {
+        skill_id: pack_names[pack_id]
+        for skill_id, pack_id in graph.skill_pack_ids.items()
+        if pack_id in pack_names
+    }
+    return graph
 
 
 def load_selected_library(
@@ -1202,22 +1274,31 @@ def load_selected_library(
     selected_ids: list[str] | None = None,
 ) -> KnowledgeGraph:
     state = content_pack_state(store, mode, pack_id, selected_ids)
-    if state["mode"] == "none":
+    if mode == "none":
         return KnowledgeGraph([], data_dir() / "empty-library")
     packs_by_id = {pack["id"]: pack for pack in state["packs"]}
+    chosen_ids = (
+        state["configuredPackIds"]
+        if selected_ids is not None or mode is not None
+        else state["selectedPackIds"]
+    )
+    if not chosen_ids:
+        return KnowledgeGraph([], data_dir() / "empty-library")
     directories = [
         _directory_for_pack(packs_by_id[selected_id])
-        for selected_id in state["selectedPackIds"]
+        for selected_id in chosen_ids
     ]
     if len(directories) == 1:
         graph = _load_validated_library(directories[0])
         graph.skill_pack_ids = {
-            skill_id: state["selectedPackIds"][0] for skill_id in graph.skills
+            skill_id: chosen_ids[0] for skill_id in graph.skills
         }
     else:
         graph = _compose_libraries(directories)
         if not graph.skill_pack_ids:
-            graph.skill_pack_ids = _selected_skill_pack_ids(state)
+            graph.skill_pack_ids = _selected_skill_pack_ids({
+                **state, "selectedPackIds": chosen_ids,
+            })
     pack_names = {pack["id"]: pack["name"] for pack in state["packs"]}
     graph.skill_pack_names = {
         skill_id: pack_names[pack_id]
