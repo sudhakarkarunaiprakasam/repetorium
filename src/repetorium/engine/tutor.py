@@ -221,7 +221,7 @@ class Tutor:
         if isinstance(goal, bool) or not isinstance(goal, int) or not 0 <= goal <= 50:
             raise ValueError("Saved learning-pack weekly goals are invalid.")
         day_limit = min(goal, 7)
-        days = days[:day_limit] if days is not None else list(range(day_limit))
+        days = days if days is not None else list(range(day_limit))
         current_weekday = (
             datetime.fromtimestamp(self.clock()).weekday() if weekday is None else weekday
         )
@@ -450,7 +450,7 @@ class Tutor:
             day_limit = min(weekly_goal, 7)
             assigned_days = saved_schedule.get(
                 pack_id, list(range(day_limit))
-            )[:day_limit]
+            )
             if not assigned_days:
                 continue
             daily_base, daily_remainder = divmod(weekly_goal, len(assigned_days))

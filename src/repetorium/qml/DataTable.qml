@@ -6,12 +6,14 @@ import "."
 Item {
     id: grid
     objectName: "lessonDataTable"
-    implicitWidth: 1
-    implicitHeight: tableLayout.implicitHeight
     property var table: null
-    readonly property string selectedTableText: selectionSurface.selectedText
+    property string selectedTableText: ""
+    property int selectionAnchorIndex: -1
+    property int selectionAnchorPosition: 0
     readonly property var brandPalette: Theme.palette
     readonly property int cols: table ? table.headers.length : 1
+    implicitWidth: 1
+    implicitHeight: tableLayout.implicitHeight
 
     function columnShare(columnIndex) {
         if (!table || !cols)
@@ -27,39 +29,103 @@ Item {
         return baseShare + (1 - baseShare * cols) * weights[columnIndex] / totalWeight
     }
 
-    function escapeHtml(value) {
-        return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;")
-    }
-
-    function renderSelectionTable() {
-        if (!table)
-            return ""
-        let result = '<table width="100%" border="0" cellspacing="0" cellpadding="10"><colgroup>'
-        for (let column = 0; column < cols; ++column)
-            result += '<col width="' + (columnShare(column) * 100).toFixed(2) + '%">'
-        result += "</colgroup><tbody><tr>"
-        for (const header of table.headers)
-            result += '<td valign="middle"><p style="margin:0"><font color="'
-                + brandPalette.onPrimary + '"><b>' + escapeHtml(header)
-                + "</b></font></p></td>"
-        result += "</tr>"
-        for (const row of table.rows) {
-            result += "<tr>"
-            for (const cell of row)
-                result += '<td valign="middle"><p style="margin:0"><font color="'
-                    + brandPalette.foreground + '">' + escapeHtml(cell) + "</font></p></td>"
-            result += "</tr>"
+    function cellsInOrder() {
+        const cells = []
+        for (let column = 0; column < headerCells.count; ++column)
+            cells.push(headerCells.itemAt(column))
+        for (let row = 0; row < tableDataRows.count; ++row) {
+            const rowItem = tableDataRows.itemAt(row)
+            if (!rowItem)
+                continue
+            for (let column = 0; column < rowItem.bodyCells.count; ++column)
+                cells.push(rowItem.bodyCells.itemAt(column))
         }
-        return result + "</tbody></table>"
+        return cells
     }
 
-    ColumnLayout {
-        id: tableLayout
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        spacing: 0
+    function cellAt(x, y, cells) {
+        for (let index = 0; index < cells.length; ++index) {
+            const cell = cells[index]
+            const position = cell.mapToItem(selectionArea, 0, 0)
+            if (x >= position.x && x <= position.x + cell.width
+                    && y >= position.y && y <= position.y + cell.height)
+                return index
+        }
+        return -1
+    }
+
+    function selectionPosition(cell, x, y) {
+        const point = selectionArea.mapToItem(cell.textEditor, x, y)
+        return cell.textEditor.positionAt(point.x, point.y)
+    }
+
+    function beginSelection(x, y) {
+        const cells = cellsInOrder()
+        const index = cellAt(x, y, cells)
+        if (index < 0)
+            return
+        for (const cell of cells)
+            cell.textEditor.deselect()
+        selectionAnchorIndex = index
+        selectionAnchorPosition = selectionPosition(cells[index], x, y)
+        cells[index].textEditor.forceActiveFocus()
+        updateSelection(x, y)
+    }
+
+    function updateSelection(x, y) {
+        if (selectionAnchorIndex < 0)
+            return
+        const cells = cellsInOrder()
+        const endIndex = cellAt(x, y, cells)
+        if (endIndex < 0)
+            return
+        const endPosition = selectionPosition(cells[endIndex], x, y)
+        const lowIndex = Math.min(selectionAnchorIndex, endIndex)
+        const highIndex = Math.max(selectionAnchorIndex, endIndex)
+        const fragments = []
+        let currentRow = -2
+        let rowFragments = []
+        for (let index = lowIndex; index <= highIndex; ++index) {
+            const cell = cells[index]
+            if (cell.rowIndex !== currentRow) {
+                if (rowFragments.length)
+                    fragments.push(rowFragments.join("\t"))
+                rowFragments = []
+                currentRow = cell.rowIndex
+            }
+            let start = 0
+            let end = cell.textEditor.length
+            if (selectionAnchorIndex === endIndex && index === endIndex) {
+                start = Math.min(selectionAnchorPosition, endPosition)
+                end = Math.max(selectionAnchorPosition, endPosition)
+            } else if (index === selectionAnchorIndex) {
+                if (selectionAnchorIndex < endIndex)
+                    start = selectionAnchorPosition
+                else
+                    end = selectionAnchorPosition
+            } else if (index === endIndex) {
+                if (selectionAnchorIndex < endIndex)
+                    end = endPosition
+                else
+                    start = endPosition
+            }
+            if (end > start) {
+                cell.textEditor.select(start, end)
+                rowFragments.push(cell.textEditor.selectedText)
+            } else {
+                cell.textEditor.deselect()
+                rowFragments.push("")
+            }
+        }
+        if (rowFragments.length)
+            fragments.push(rowFragments.join("\t"))
+        selectedTableText = fragments.join("\n")
+    }
+
+    function copySelection() {
+        if (selectedTableText)
+            backend.copyToClipboard(selectedTableText)
+    }
 
     component TableCell: Item {
         objectName: (heading ? "lessonTableHeaderCell_" : "lessonTableBodyCell_")
@@ -97,85 +163,110 @@ Item {
             objectName: parent.heading ? "lessonTableHeaderText" : "lessonTableCellText"
             anchors.fill: parent
             anchors.margins: parent.cellPadding
-            opacity: 0
             text: parent.cellText
             textFormat: TextEdit.PlainText
             readOnly: true
-            selectByMouse: false
+            selectByMouse: true
             wrapMode: TextEdit.Wrap
             verticalAlignment: TextEdit.AlignVCenter
-            font.family: selectionSurface.font.family
-            font.pixelSize: selectionSurface.font.pixelSize
+            font.family: Qt.application.font.family
+            font.pixelSize: Qt.application.font.pixelSize
             font.weight: parent.heading ? Font.DemiBold : Font.Normal
             color: parent.textColor
-            selectionColor: Theme.palette.primary
-            selectedTextColor: Theme.palette.onPrimary
+            selectionColor: Qt.rgba(
+                grid.brandPalette.accent.r,
+                grid.brandPalette.accent.g,
+                grid.brandPalette.accent.b,
+                0.28
+            )
+            selectedTextColor: parent.textColor
             Accessible.name: parent.cellText
-        }
-    }
-
-    RowLayout {
-        objectName: "tableHeaderCells"
-        property int cellCount: grid.cols
-        Layout.fillWidth: true
-        spacing: 0
-        Repeater {
-            id: headerCells
-            objectName: "tableHeaderCellRepeater"
-            model: grid.table ? grid.table.headers : []
-            delegate: TableCell {
-                required property string modelData
-                required property int index
-                columnIndex: index
-                rowIndex: -1
-                cellText: modelData
-                heading: true
-            }
-        }
-    }
-
-    Repeater {
-        id: tableDataRows
-        objectName: "tableDataRows"
-        model: grid.table ? grid.table.rows : []
-        delegate: RowLayout {
-            id: dataRow
-            objectName: "tableDataRow"
-            property alias bodyCells: tableBodyCells
-            required property var modelData
-            required property int index
-            Layout.fillWidth: true
-            spacing: 0
-
-            Repeater {
-                id: tableBodyCells
-                objectName: "tableBodyCells"
-                model: dataRow.modelData
-                delegate: TableCell {
-                    required property var modelData
-                    required property int index
-                    columnIndex: index
-                    rowIndex: dataRow.index
-                    cellText: String(modelData)
+            Keys.onPressed: (event) => {
+                if ((event.modifiers & Qt.ControlModifier)
+                        && event.key === Qt.Key_C
+                        && grid.selectedTableText.length > 0) {
+                    grid.copySelection()
+                    event.accepted = true
                 }
             }
         }
+    }
+
+    ColumnLayout {
+        id: tableLayout
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        spacing: 0
+
+        RowLayout {
+            objectName: "tableHeaderCells"
+            property int cellCount: grid.cols
+            Layout.fillWidth: true
+            spacing: 0
+            Repeater {
+                id: headerCells
+                objectName: "tableHeaderCellRepeater"
+                model: grid.table ? grid.table.headers : []
+                delegate: TableCell {
+                    required property string modelData
+                    required property int index
+                    columnIndex: index
+                    rowIndex: -1
+                    cellText: modelData
+                    heading: true
+                }
+            }
+        }
+
+        Repeater {
+            id: tableDataRows
+            objectName: "tableDataRows"
+            model: grid.table ? grid.table.rows : []
+            delegate: RowLayout {
+                id: dataRow
+                objectName: "tableDataRow"
+                property alias bodyCells: tableBodyCells
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                spacing: 0
+
+                Repeater {
+                    id: tableBodyCells
+                    objectName: "tableBodyCells"
+                    model: dataRow.modelData
+                    delegate: TableCell {
+                        required property var modelData
+                        required property int index
+                        columnIndex: index
+                        rowIndex: dataRow.index
+                        cellText: String(modelData)
+                    }
+                }
+            }
         }
     }
 
-    TextEdit {
-        id: selectionSurface
-        objectName: "tableSelectionSurface"
+    Shortcut {
+        sequence: "Ctrl+C"
+        enabled: grid.selectedTableText.length > 0
+        onActivated: grid.copySelection()
+    }
+
+    MouseArea {
+        id: selectionArea
+        objectName: "tableSelectionArea"
         anchors.fill: parent
         z: 10
-        text: grid.renderSelectionTable()
-        textFormat: TextEdit.RichText
-        readOnly: true
-        selectByMouse: true
-        wrapMode: TextEdit.Wrap
-        font: Qt.application.font
-        color: grid.brandPalette.foreground
-        selectionColor: grid.brandPalette.accent
-        selectedTextColor: grid.brandPalette.onPrimary
+        acceptedButtons: Qt.LeftButton
+        preventStealing: true
+        cursorShape: Qt.IBeamCursor
+        onPressed: (mouse) => grid.beginSelection(mouse.x, mouse.y)
+        onPositionChanged: (mouse) => {
+            if (pressed)
+                grid.updateSelection(mouse.x, mouse.y)
+        }
+        onReleased: (mouse) => grid.updateSelection(mouse.x, mouse.y)
     }
 }

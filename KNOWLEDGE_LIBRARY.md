@@ -11,7 +11,12 @@ tools you prefer.
 
 Import a validated ZIP from Library, or set
 `REPETORIUM_CONTENT_DIR` to a local content directory. Settings lets you select
-one installed pack or mix lessons across packs. Individual exports include a
+one installed pack or mix lessons across packs. Importing a pack adds it to the
+lesson selection with a goal of 0 and no practice days; existing pack goals and
+practice days remain unchanged. Selecting packs does not redistribute existing
+goals, and changing goals never changes selected practice days. Set its goal
+and practice days explicitly in Settings to schedule new lessons. Individual
+exports include a
 pack plus its point-in-time progress and Skill Map snapshot. **Export All**
 asks for a filename suffix (the current date by default) and writes one
 `<pack-id>-<suffix>.zip` per installed pack to a selected folder. It will not

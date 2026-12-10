@@ -588,9 +588,7 @@ ScrollView {
                         onClicked: practiceDaysPopup.open()
                         Accessible.name: "Select new lesson days for " + packName
                         ToolTip.visible: hovered
-                        ToolTip.text: "Choose up to " + Math.min(packWeeklyGoal, 7) +
-                            (Math.min(packWeeklyGoal, 7) === 1 ? " day" : " days") +
-                            " for new lessons"
+                        ToolTip.text: "Choose practice days for new lessons. Goal changes do not alter your selected days."
                         contentItem: RowLayout {
                             Label {
                                 text: practiceDaysButton.text
@@ -685,7 +683,7 @@ ScrollView {
                     ? "No content packs are installed. Import a pack from Library to begin learning."
                     : root.packState.selectedPackIds.length === 0
                         ? "No new lessons are scheduled. Reviews continue for every installed pack."
-                        : "Choose packs for new lessons. Per-pack goals share your overall lessons-per-week target; a goal of 0 pauses that pack's new lessons. Reviews continue for every installed pack, on any day. Archive completed packs to remove them from lesson planning while keeping reviews. Changing lesson packs ends the current session; progress is preserved."
+                        : "Choose packs for new lessons. Importing or selecting packs does not redistribute existing goals. A goal of 0 pauses that pack's new lessons. Newly imported packs start selected with a goal of 0 and no practice days. Changing goals or packs never changes selected practice days; choose days explicitly. Reviews continue for every installed pack, on any day. Archive completed packs to remove them from lesson planning while keeping reviews. Changing lesson packs ends the current session; progress is preserved."
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: root.brandPalette.mutedForeground

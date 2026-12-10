@@ -18,15 +18,3 @@ def validate_pack_weekday_schedule(value: object) -> dict[str, list[int]]:
             raise ValueError("Learning-pack weekday schedule is invalid.")
         schedule[pack_id] = sorted(days)
     return schedule
-
-
-def limit_pack_weekday_schedule(
-    value: object,
-    weekly_goals: dict[str, int],
-    selected_ids: list[str],
-) -> dict[str, list[int]]:
-    schedule = validate_pack_weekday_schedule(value)
-    for pack_id in selected_ids:
-        if pack_id in schedule:
-            schedule[pack_id] = schedule[pack_id][:min(weekly_goals.get(pack_id, 0), 7)]
-    return schedule

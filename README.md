@@ -32,7 +32,8 @@ static image formats; arbitrary SVG and a general-purpose diagram system are
 not currently planned.
 
 The development checkout intentionally has no default learning library. Import
-a content-pack ZIP through **Library** to begin, or set
+a content-pack ZIP through **Library**, then set its lesson goal and practice
+days in **Settings** to begin, or set
 `REPETORIUM_CONTENT_DIR` to an existing content directory before launch. See
 [Content Pack Format](KNOWLEDGE_LIBRARY.md) for the workflow and
 [RepetoriumSkills.MD](src/repetorium/resources/RepetoriumSkills.MD) for the
@@ -43,8 +44,12 @@ supported file format.
 Library can import, export, rename, and delete content packs. Renaming changes
 the title shown in Repetorium without changing the pack's contents. Settings
 lets you choose any installed packs to practice, from one pack to all packs.
-The weekly lesson goal can be divided among the selected packs, and pack-level
-goals always add up to the overall goal. Use each pack's **Info** button to
+Importing a pack adds it to the lesson selection with a goal of 0 and no
+practice days. Existing pack goals and practice days remain unchanged. Goals
+and practice days must be set explicitly in Settings.
+Selecting or importing packs does not redistribute existing goals. Changing a
+goal never changes selected practice days; update those explicitly in Settings.
+Use each pack's **Info** button to
 review its purpose, contents, authoring intent, quiz inventory, and work-in-
 progress notes. Combined practice namespaces colliding skill IDs so both
 versions remain usable.

@@ -447,13 +447,40 @@ def test_import_while_mixed_adds_pack_to_active_combined_library(conn, monkeypat
     tutor = Tutor(conn)
     backend = Backend(tutor, CaseCoach(tutor))
     assert backend.configureContentPacks("mixed", "sample-library")["ok"]
+    before = content_pack_state(backend.tutor.store)
+    existing_pack_id = before["selectedPackIds"][0]
+    assert backend.setPackPracticeDays(existing_pack_id, [0, 2])["ok"]
+    before = content_pack_state(backend.tutor.store)
     source = write_pack(tmp_path / "overlap", "overlap-pack", "sample.root")
     source_zip = zip_directory(source, tmp_path / "overlap.zip")
 
     imported = backend.importContentPack(QUrl.fromLocalFile(str(source_zip)).toString())
 
     assert imported["ok"]
-    assert content_pack_state(backend.tutor.store)["mode"] == "mixed"
+    after = content_pack_state(backend.tutor.store)
+    assert after["selectedPackIds"] == [*before["selectedPackIds"], "overlap-pack"]
+    assert after["mode"] == "mixed"
+    existing_before = next(pack for pack in before["packs"] if pack["id"] == existing_pack_id)
+    existing_after = next(pack for pack in after["packs"] if pack["id"] == existing_pack_id)
+    assert existing_after["weeklyGoal"] == existing_before["weeklyGoal"]
+    assert existing_after["practiceDays"] == existing_before["practiceDays"]
+    imported_pack = next(pack for pack in after["packs"] if pack["id"] == "overlap-pack")
+    assert imported_pack["selected"]
+    assert imported_pack["weeklyGoal"] == 0
+    assert imported_pack["practiceDays"] == []
+    saved_schedule = backend.tutor.store.get("setting.content_pack_weekday_schedule")
+    assert saved_schedule["overlap-pack"] == []
+    assert saved_schedule[existing_pack_id] == existing_before["practiceDays"]
+    assert backend.setPackWeeklyGoal("overlap-pack", 2)["ok"]
+    after_goal_change = content_pack_state(backend.tutor.store)
+    existing_after_goal_change = next(
+        pack for pack in after_goal_change["packs"] if pack["id"] == existing_pack_id
+    )
+    imported_after_goal_change = next(
+        pack for pack in after_goal_change["packs"] if pack["id"] == "overlap-pack"
+    )
+    assert existing_after_goal_change["practiceDays"] == existing_before["practiceDays"]
+    assert imported_after_goal_change["practiceDays"] == []
     assert "sample.root" in backend.tutor.graph.skills
     assert any(
         skill_id.endswith(".sample.root") and skill_id != "sample.root"
@@ -549,10 +576,16 @@ def test_app_can_start_without_bundled_content_and_import_first_pack(conn, monke
     result = backend.importContentPack(
         QUrl.fromLocalFile(str(zip_directory(source, tmp_path / "first-pack.zip"))).toString()
     )
-
     assert result["ok"]
     assert "first.skill" in backend.tutor.graph.skills
-    assert backend.contentPackState()["mode"] == "single"
+    state = backend.contentPackState()
+    assert state["mode"] == "single"
+    assert state["selectedPackIds"] == ["first-pack"]
+    assert state["packs"][0]["weeklyGoal"] == 0
+    assert state["packs"][0]["practiceDays"] == []
+    assert backend.tutor.store.get("setting.content_pack_weekday_schedule")[
+        "first-pack"
+    ] == []
 
 
 def test_removed_saved_selection_falls_back_to_an_installed_pack(conn, monkeypatch, tmp_path):
@@ -779,16 +812,21 @@ def test_backend_selects_a_subset_and_keeps_pack_goals_within_total(
     assert next(
         pack["practiceDays"] for pack in state["packs"]
         if pack["id"] == "extra-practice"
-    ) == [0]
-    assert backend.setPackPracticeDays("extra-practice", [0, 2])["error"]
+    ) == [0, 2]
     assert backend.setPackWeeklyGoal("extra-practice", 2)["ok"]
     assert next(
         pack["practiceDays"] for pack in content_pack_state(backend.tutor.store)["packs"]
         if pack["id"] == "extra-practice"
-    ) == [0]
+    ) == [0, 2]
+    previous_days = {
+        pack["id"]: pack["practiceDays"] for pack in state["packs"] if pack["selected"]
+    }
     backend.setSetting("lessons_per_week_goal", 8)
     state = content_pack_state(backend.tutor.store)
     assert sum(pack["weeklyGoal"] for pack in state["packs"] if pack["selected"]) == 8
+    assert {
+        pack["id"]: pack["practiceDays"] for pack in state["packs"] if pack["selected"]
+    } == previous_days
     assert backend.configureContentPackSelection(["extra-practice"])["ok"]
     assert backend.setPackWeeklyGoal("extra-practice", 0)["ok"]
     assert next(
@@ -891,17 +929,47 @@ def test_deleting_any_pack_switches_practice_and_preserves_progress(
 
     assert "not installed" in backend.deleteContentPack("unknown")["error"]
     assert backend.configureContentPacks("mixed", built_in)["ok"]
+    assert backend.setPackWeeklyGoal(built_in, 3)["ok"]
+    assert backend.setPackWeeklyGoal("deletable-pack", 1)["ok"]
+    for pack_id, days in (
+        (built_in, [0, 2]),
+        ("deletable-pack", [1]),
+        ("another-pack", [3]),
+    ):
+        assert backend.setPackPracticeDays(pack_id, days)["ok"]
+    before_delete = {
+        pack["id"]: (pack["weeklyGoal"], pack["practiceDays"])
+        for pack in content_pack_state(backend.tutor.store)["packs"]
+        if pack["id"] != "deletable-pack"
+    }
     assert backend.deleteContentPack("deletable-pack")["ok"]
     assert content_pack_state(backend.tutor.store)["mode"] == "mixed"
     assert "another.skill" in backend.tutor.graph.skills
     assert "deletable.skill" not in backend.tutor.graph.skills
+    after_delete = {
+        pack["id"]: (pack["weeklyGoal"], pack["practiceDays"])
+        for pack in content_pack_state(backend.tutor.store)["packs"]
+    }
+    assert {pack_id: after_delete[pack_id] for pack_id in before_delete} == before_delete
     another_state = backend.tutor.states["another.skill"]
     another_state.status = "mastered"
     backend.tutor.store.save_states([another_state])
 
     assert backend.configureContentPacks("single", "another-pack")["ok"]
+    built_in_goal_and_days = (
+        backend.tutor.store.get("setting.content_pack_weekly_goals")[built_in],
+        backend.tutor.store.get("setting.content_pack_weekday_schedule")[built_in],
+    )
     assert backend.deleteContentPack("another-pack")["ok"]
-    assert content_pack_state(backend.tutor.store)["packId"] == built_in
+    after_last_selected_delete = content_pack_state(backend.tutor.store)
+    assert after_last_selected_delete["packId"] == built_in
+    built_in_after = next(
+        pack for pack in after_last_selected_delete["packs"] if pack["id"] == built_in
+    )
+    assert built_in_goal_and_days == (
+        built_in_after["weeklyGoal"],
+        built_in_after["practiceDays"],
+    )
     deleted_last = backend.deleteContentPack(built_in)
     assert deleted_last["ok"]
     assert content_pack_state(backend.tutor.store)["mode"] == "none"
@@ -918,7 +986,12 @@ def test_deleting_any_pack_switches_practice_and_preserves_progress(
     )
     assert imported["ok"]
     assert "deletable.skill" in backend.tutor.graph.skills
-    assert content_pack_state(backend.tutor.store)["mode"] == "single"
+    state = content_pack_state(backend.tutor.store)
+    assert state["mode"] == "single"
+    imported_pack = next(pack for pack in state["packs"] if pack["id"] == "deletable-pack")
+    assert imported_pack["selected"]
+    assert imported_pack["weeklyGoal"] == 0
+    assert imported_pack["practiceDays"] == []
 
 
 def test_renaming_pack_persists_and_updates_skill_attribution(conn):

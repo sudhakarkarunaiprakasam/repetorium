@@ -499,9 +499,24 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
     with zipfile.ZipFile(archive_path, "w") as archive:
         for path in source.rglob("*"):
             archive.write(path, path.relative_to(source).as_posix())
+    assert backend.setPackPracticeDays(built_in, [0, 1, 2])["ok"]
+    before_import = backend.contentPackState()
+    existing_before_import = next(
+        pack for pack in before_import["packs"] if pack["id"] == built_in
+    )
     assert backend.importContentPack(QUrl.fromLocalFile(str(archive_path)).toString())["ok"]
     qtbot.wait(30)
     compact_pack_rows = page.property("compactPackRows")
+    after_import = backend.contentPackState()
+    imported_pack = next(pack for pack in after_import["packs"] if pack["id"] == "ui-extra")
+    existing_after_import = next(
+        pack for pack in after_import["packs"] if pack["id"] == built_in
+    )
+    assert imported_pack["selected"]
+    assert imported_pack["weeklyGoal"] == 0
+    assert imported_pack["practiceDays"] == []
+    assert existing_after_import["weeklyGoal"] == existing_before_import["weeklyGoal"]
+    assert existing_after_import["practiceDays"] == existing_before_import["practiceDays"]
 
     def pack_control(pack_id, control_name):
         state = backend.contentPackState()
@@ -515,8 +530,25 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
     extra_row, extra_check = pack_control("ui-extra", "contentPackSelection")
     assert pack_check.property("checked")
     assert extra_check.property("checked")
+    no_days_button = next(
+        item for item in _visual_items(extra_row)
+        if item.objectName() == "contentPackPracticeDaysButton_ui-extra"
+    )
+    assert no_days_button.property("text") == "No days"
+    _, extra_goal = pack_control("ui-extra", "contentPackWeeklyGoal")
+    extra_goal.setProperty("value", 2)
+    _invoke(extra_goal, "valueModified")
+    qtbot.wait(30)
+    pack_row, pack_check = pack_control(built_in, "contentPackSelection")
+    extra_row, extra_check = pack_control("ui-extra", "contentPackSelection")
+    assert pack_check.property("checked")
+    assert extra_check.property("checked")
+    assert next(
+        pack for pack in backend.contentPackState()["packs"] if pack["id"] == "ui-extra"
+    )["practiceDays"] == []
     estimated_completion = _named(extra_row, "contentPackEstimatedCompletion_ui-extra")
     original_estimate = estimated_completion.property("text")
+    compact_pack_rows = original_estimate.startswith("Approx Completion Date: ")
     date_prefix = (
         "Approx Completion Date: " if compact_pack_rows
         else "UI Extra (Approx Completion Date: "
@@ -537,7 +569,7 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
         pack_title = _named(extra_row, "contentPackTitle_ui-extra")
         assert estimated_completion.mapToItem(extra_row, 0, 0).y() > \
             pack_title.mapToItem(extra_row, 0, 0).y()
-    assert "per-pack goals share your overall lessons-per-week target" in \
+    assert "importing or selecting packs does not redistribute existing goals" in \
         _named(page, "contentPackModeDescription").property("text").lower()
 
     days_button = next(
@@ -688,7 +720,7 @@ def test_settings_can_select_multiple_packs_and_allocate_weekly_goals(
     qtbot.wait(20)
     state = backend.contentPackState()
     assert state["selectedPackIds"] == [built_in]
-    assert state["packs"][0]["weeklyGoal"] == 8
+    assert state["packs"][0]["weeklyGoal"] == 5
     assert backend.tutor.select_task("review").skill_ids == ["ui.extra"]
 
     _, pack_goal = pack_control(built_in, "contentPackWeeklyGoal")

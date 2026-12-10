@@ -1190,7 +1190,10 @@ def content_pack_state(
         for key, value in saved_goals.items()
     ):
         raise ContentError("Saved learning-pack weekly goals are invalid.")
-    goals = allocate_pack_weekly_goals(total, lesson_ids, saved_goals)
+    if all(pack_id in saved_goals for pack_id in lesson_ids):
+        goals = {pack_id: saved_goals[pack_id] for pack_id in lesson_ids}
+    else:
+        goals = allocate_pack_weekly_goals(total, lesson_ids, saved_goals)
     saved_schedule = validate_pack_weekday_schedule(
         store.get("setting.content_pack_weekday_schedule", {})
     )
@@ -1202,7 +1205,7 @@ def content_pack_state(
         day_limit = min(pack["weeklyGoal"], 7)
         pack["practiceDays"] = saved_schedule.get(
             pack["id"], list(range(day_limit))
-        )[:day_limit]
+        )
     selected_mode = (
         "none" if not lesson_ids
         else "single" if len(lesson_ids) == 1
@@ -1242,6 +1245,18 @@ def load_review_library(store) -> KnowledgeGraph:
     }
     if initialized_goals != saved_goals:
         store.set("setting.content_pack_weekly_goals", initialized_goals)
+    saved_schedule = validate_pack_weekday_schedule(
+        store.get("setting.content_pack_weekday_schedule", {})
+    )
+    initialized_schedule = {
+        **saved_schedule,
+        **{
+            pack["id"]: saved_schedule.get(pack["id"], pack["practiceDays"])
+            for pack in state["packs"] if pack["selected"]
+        },
+    }
+    if initialized_schedule != saved_schedule:
+        store.set("setting.content_pack_weekday_schedule", initialized_schedule)
 
     all_ids = [pack["id"] for pack in state["packs"]]
     packs_by_id = {pack["id"]: pack for pack in state["packs"]}

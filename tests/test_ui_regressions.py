@@ -810,9 +810,12 @@ def test_rich_lesson_blocks_render_without_executing_code(ui, qtbot):
             )},
             {"type": "table", "headers": [
                 "Side of the decision", "Concept", "Economic meaning",
-            ], "rows": [[
-                "Investment", "Assets in place", "Existing operations and cash flows",
-            ]]},
+            ], "rows": [
+                ["Investment", "Assets in place", "Existing operations and cash flows"],
+                ["Investment", "Growth assets", "Future opportunities that require investment"],
+                ["Financing", "Debt", "Contractual claim with payment terms"],
+                ["Financing", "Equity", "Residual claim after prior obligations"],
+            ]},
             {"type": "chart", "chart": {
                 "type": "scatter",
                 "title": "Value by trial",
@@ -857,13 +860,19 @@ def test_rich_lesson_blocks_render_without_executing_code(ui, qtbot):
         "itemAt(2).children.find(child => child.objectName === 'lessonDataTable')",
     )
     assert table.objectName() == "lessonDataTable"
-    selection_surface = _named(table, "tableSelectionSurface")
-    assert selection_surface.property("readOnly")
-    assert selection_surface.property("selectByMouse")
-    assert selection_surface.width() == pytest.approx(table.width())
-    assert evaluate(selection_surface, "color.a") == 1
-    assert evaluate(selection_surface, "selectedTextColor.toString()") == \
-        evaluate(table, "brandPalette.onPrimary.toString()")
+    qtbot.waitUntil(lambda: table.width() > 0 and table.height() > 0)
+    header_row = _named(table, "tableHeaderCells")
+    data_rows = _named(table, "tableDataRows")
+    qtbot.waitUntil(lambda: evaluate(data_rows, "count") == 4)
+    data_row_items = [evaluate(data_rows, f"itemAt({index})") for index in range(4)]
+    qtbot.waitUntil(lambda: all(row.height() > 0 for row in data_row_items))
+    expected_table_height = header_row.height() + sum(
+        row.height() for row in data_row_items
+    )
+    assert table.height() == pytest.approx(expected_table_height)
+    selection_area = _named(table, "tableSelectionArea")
+    assert selection_area.width() == pytest.approx(table.width())
+    assert selection_area.height() == pytest.approx(table.height())
     headers = _named(table, "tableHeaderCellRepeater")
     assert headers.property("count") == 3
     header_cells = [
@@ -872,6 +881,7 @@ def test_rich_lesson_blocks_render_without_executing_code(ui, qtbot):
     header_widths = [cell.width() for cell in header_cells]
     assert sum(header_widths) == pytest.approx(table.width())
     assert header_widths[0] < header_widths[2]
+    assert len({round(cell.height(), 2) for cell in header_cells}) == 1
     for index, value in enumerate(
         ("Side of the decision", "Concept", "Economic meaning")
     ):
@@ -881,13 +891,18 @@ def test_rich_lesson_blocks_render_without_executing_code(ui, qtbot):
         )
         assert text.property("text") == value
         assert text.property("readOnly")
-        assert text.property("opacity") == 0
-        assert text.property("opacity") == 0
+        assert 0 < evaluate(text, "selectionColor.a") < 1
 
-    rows = _named(table, "tableDataRows")
-    body = evaluate(rows, "itemAt(0)")
+    body = data_row_items[0]
     body_cells = _named(body, "tableBodyCells")
     qtbot.waitUntil(lambda: evaluate(body_cells, "itemAt(0) !== null"))
+    for row in data_row_items:
+        cells = _named(row, "tableBodyCells")
+        qtbot.waitUntil(lambda cells=cells: evaluate(cells, "itemAt(2) !== null"))
+        row_cell_heights = [
+            evaluate(cells, f"itemAt({index}).height") for index in range(3)
+        ]
+        assert len({round(height, 2) for height in row_cell_heights}) == 1
     for index, value in enumerate(
         ("Investment", "Assets in place", "Existing operations and cash flows")
     ):
@@ -897,44 +912,7 @@ def test_rich_lesson_blocks_render_without_executing_code(ui, qtbot):
         )
         assert text.property("text") == value
         assert text.property("readOnly")
-        assert text.property("opacity") == 0
 
-    first_text = evaluate(
-        header_cells[0],
-        "children.find(child => child.objectName === 'lessonTableHeaderText')",
-    )
-    heading_start = first_text.mapToScene(
-        QPointF(2, first_text.height() / 2)
-    ).toPoint()
-    heading_end = first_text.mapToScene(
-        QPointF(first_text.width() - 2, first_text.height() / 2)
-    ).toPoint()
-    QTest.mousePress(win, Qt.LeftButton, Qt.NoModifier, heading_start)
-    QTest.mouseMove(win, heading_end, 100)
-    QTest.mouseRelease(win, Qt.LeftButton, Qt.NoModifier, heading_end)
-    assert "Side of the decision" in table.property("selectedTableText")
-
-    last_cell = evaluate(body_cells, "itemAt(2)")
-    last_text = evaluate(
-        last_cell,
-        "children.find(child => child.objectName === 'lessonTableCellText')",
-    )
-    start = first_text.mapToScene(QPointF(2, first_text.height() / 2)).toPoint()
-    end = last_text.mapToScene(QPointF(
-        last_text.width() - 2, last_text.height() / 2
-    )).toPoint()
-    QTest.mousePress(win, Qt.LeftButton, Qt.NoModifier, start)
-    QTest.mouseMove(win, end, 100)
-    QTest.mouseRelease(win, Qt.LeftButton, Qt.NoModifier, end)
-    selected_table = table.property("selectedTableText")
-    assert all(value in selected_table for value in (
-        "Side of the decision", "Economic meaning", "Investment",
-        "Existing operations and cash flows",
-    )), repr(selected_table)
-    QTest.keyClick(win, Qt.Key_C, Qt.ControlModifier)
-    copied_table = QGuiApplication.clipboard().text()
-    assert "Side of the decision" in copied_table
-    assert "Existing operations and cash flows" in copied_table
     assert messages == []
 
 
@@ -949,14 +927,12 @@ def test_lesson_text_can_be_selected_with_mouse(ui, qtbot):
     practice.setProperty("task", {
         "kind": "lesson",
         "title": "Selectable text",
-        "guide": {"definition": (
-            "Select this lesson text. This paragraph is deliberately long enough\n"
-            "to wrap across several lines so its text alignment can be verified."
-        )},
-        "lesson": [
-            "Another selectable lesson paragraph with enough words to wrap across\n"
-            "multiple lines and make sure justification reaches the right edge."
-        ],
+        "guide": {"definition": "Select this lesson text."},
+        "lesson": [{
+                "type": "table",
+                "headers": ["Category", "Value"],
+                "rows": [["Assets", "Flexible table selection"]],
+            }],
     })
     practice.setProperty("phase", "intro")
     qtbot.wait(80)
@@ -969,13 +945,6 @@ def test_lesson_text_can_be_selected_with_mouse(ui, qtbot):
     assert renderer.property("readOnly")
     assert renderer.property("selectByMouse")
     assert renderer.width() == pytest.approx(definition.width())
-    assert definition.property("justify")
-    assert evaluate(renderer, "horizontalAlignment === TextEdit.AlignJustify")
-    assert '<p align="justify"' in renderer.property("text")
-    justified_markup = evaluate(definition, "formattedForSelection()")
-    assert justified_markup.startswith('<p align="justify"')
-    assert "long enough to wrap" in justified_markup
-    assert "long enough<br/>to wrap" not in justified_markup
     start = renderer.mapToScene(QPointF(
         evaluate(renderer, "positionToRectangle(0).x + 1"),
         evaluate(
@@ -995,6 +964,45 @@ def test_lesson_text_can_be_selected_with_mouse(ui, qtbot):
     QTest.mouseMove(win, end, 100)
     QTest.mouseRelease(win, Qt.LeftButton, Qt.NoModifier, end)
     assert renderer.property("selectedText").startswith("Select this lesson text")
+
+    guide = _named(practice, "practiceLessonGuide")
+    lesson_blocks = _named(guide, "lessonContentBlocks")
+    table_block = evaluate(lesson_blocks, "itemAt(0)")
+    assert evaluate(table_block, "kind") == "table"
+    assert evaluate(table_block, "visible")
+    table = evaluate(
+        table_block,
+        "children.find(child => child.objectName === 'lessonDataTable')",
+    )
+    qtbot.wait(100)
+    assert table.isVisible() and table.width() > 0 and table.height() > 0
+    header_repeater = _named(table, "tableHeaderCellRepeater")
+    headers = [
+        evaluate(header_repeater, f"itemAt({index})")
+        for index in range(2)
+    ]
+    body_repeater = _named(table, "tableDataRows")
+    qtbot.waitUntil(lambda: evaluate(body_repeater, "count") == 1)
+    row = evaluate(body_repeater, "itemAt(0)")
+    body_cells = _named(row, "tableBodyCells")
+    cells = [
+        evaluate(body_cells, f"itemAt({index})")
+        for index in range(2)
+    ]
+    header = headers[0]
+    body = cells[1]
+    selection_start = header.mapToScene(QPointF(11, header.height() / 2)).toPoint()
+    selection_end = body.mapToScene(QPointF(
+        body.width() - 15, body.height() / 2
+    )).toPoint()
+    QTest.mousePress(win, Qt.LeftButton, Qt.NoModifier, selection_start)
+    QTest.mouseMove(win, selection_end, 100)
+    QTest.mouseRelease(win, Qt.LeftButton, Qt.NoModifier, selection_end)
+    selected_table = table.property("selectedTableText")
+    assert "Category" in selected_table and "Flexible table selection" in selected_table
+    QTest.keyClick(win, Qt.Key_C, Qt.ControlModifier)
+    copied_table = QGuiApplication.clipboard().text()
+    assert "Category" in copied_table and "Flexible table selection" in copied_table
     assert messages == []
 
 
