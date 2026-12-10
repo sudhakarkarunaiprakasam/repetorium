@@ -8,7 +8,7 @@ QtObject {
     id: theme
 
     // Theme ID, driven by Main.qml and read-only for everything else.
-    property string mode: "light"
+    property string mode: BrandColors.defaultTheme
     readonly property bool isDark: BrandColors.isDarkTheme(mode)
     readonly property var palette: BrandColors.forTheme(mode)
 

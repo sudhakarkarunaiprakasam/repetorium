@@ -10,6 +10,7 @@ ColumnLayout {
     property var items: []
     property bool ordered: false
     property int fontSize: 15
+    property bool selectByMouse: false
 
     readonly property real markerWidth: ordered
         ? Math.max(fontSize * 1.2, String(Math.max(1, items.length)).length * fontSize * 0.65)
@@ -46,6 +47,7 @@ ColumnLayout {
                 text: modelData
                 font.pixelSize: root.fontSize
                 wrapMode: Text.WordWrap
+                selectable: root.selectByMouse
                 Accessible.name: modelData
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop

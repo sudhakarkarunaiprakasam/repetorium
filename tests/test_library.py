@@ -58,12 +58,15 @@ def test_migration_preserves_history_and_original(monkeypatch, tmp_path, legacy)
     source = {"current": legacy_db_path(directory),
               "original": tmp_path / "repetorium.sqlite3"}[legacy]
     previous = connect(source)
-    previous.execute("INSERT INTO meta VALUES ('setting.theme', '\"light\"')")
+    previous.execute("INSERT INTO meta VALUES ('setting.theme', '\"sea-glass\"')")
     previous.execute("INSERT INTO xp_ledger (ts, amount, reason) VALUES (10, 30, 'lesson')")
     previous.commit()
     previous.close()
     connection = open_progress(directory)
-    assert connection.execute("SELECT value FROM meta WHERE key='setting.theme'").fetchone()[0] == '"light"'
+    saved_theme = connection.execute(
+        "SELECT value FROM meta WHERE key='setting.theme'"
+    ).fetchone()[0]
+    assert saved_theme == '"sea-glass"'
     assert connection.execute("SELECT amount FROM xp_ledger").fetchone()[0] == 30
     connection.close()
     assert source.exists()

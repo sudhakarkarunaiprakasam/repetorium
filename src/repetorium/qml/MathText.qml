@@ -4,16 +4,19 @@ import "."
 Item {
     id: root
     property string text: ""
+    property bool selectable: false
+    property bool justify: false
+    property real lineHeight: 1.0
+    property int horizontalAlignment: Text.AlignLeft
     property alias color: renderer.color
     property alias font: renderer.font
     property alias wrapMode: renderer.wrapMode
-    property alias horizontalAlignment: renderer.horizontalAlignment
-    property alias lineHeight: renderer.lineHeight
     property real leftPadding: 0
-    readonly property string formattedText: renderer.text
+    readonly property string formattedText: root.renderMath(root.text)
 
     implicitWidth: 1
-    implicitHeight: renderer.implicitHeight
+    implicitHeight: root.selectable
+        ? selectableRenderer.contentHeight : renderer.implicitHeight
 
     function escapeHtml(value) {
         return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
@@ -117,6 +120,15 @@ Item {
 
     function renderMath(source) {
         var protectedContent = []
+        function formatSource(value) {
+            if (!root.justify) return formatText(value)
+            return String(value).split(/\n[ \t]*\n+/).map(function(paragraph) {
+                var prose = paragraph.replace(/[ \t]*\n[ \t]*/g, " ").trim()
+                if (!prose) return ""
+                var content = formatText(prose)
+                return "<p align=\"justify\" style=\"margin: 0\">" + content + "</p>"
+            }).join("")
+        }
         function protect(markup) {
             protectedContent.push(markup)
             return "\uE100" + (protectedContent.length - 1) + "\uE101"
@@ -136,7 +148,7 @@ Item {
         var cursor = 0
         var match
         while ((match = delimiter.exec(source)) !== null) {
-            result += formatText(source.slice(cursor, match.index))
+            result += formatSource(source.slice(cursor, match.index))
             var block = match[1] !== undefined || match[2] !== undefined
             var expression = match[1] !== undefined ? match[1]
                     : match[2] !== undefined ? match[2]
@@ -146,10 +158,14 @@ Item {
                             : "<span style=\"font-family: 'Cambria Math'\">" + typeset + "</span>"
             cursor = delimiter.lastIndex
         }
-        result += formatText(source.slice(cursor))
+        result += formatSource(source.slice(cursor))
         for (var index = 0; index < protectedContent.length; ++index)
             result = result.replace("\uE100" + index + "\uE101", protectedContent[index])
         return result
+    }
+
+    function formattedForSelection() {
+        return root.renderMath(root.text)
     }
 
     Text {
@@ -159,9 +175,32 @@ Item {
         anchors.leftMargin: root.leftPadding
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
+        visible: !root.selectable
         text: root.renderMath(root.text)
         textFormat: Text.RichText
         wrapMode: Text.WordWrap
         color: Theme.palette.foreground
+    }
+
+    TextEdit {
+        id: selectableRenderer
+        objectName: "mathTextSelectableRenderer"
+        anchors.left: parent.left
+        anchors.leftMargin: root.leftPadding
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.selectable
+        height: contentHeight
+        text: root.selectable ? root.formattedForSelection() : ""
+        readOnly: true
+        selectByMouse: true
+        font: renderer.font
+        color: renderer.color
+        wrapMode: renderer.wrapMode
+        horizontalAlignment: root.justify
+            ? TextEdit.AlignJustify : root.horizontalAlignment
+        selectionColor: Theme.palette.primary
+        selectedTextColor: Theme.palette.onPrimary
+        textFormat: TextEdit.RichText
     }
 }

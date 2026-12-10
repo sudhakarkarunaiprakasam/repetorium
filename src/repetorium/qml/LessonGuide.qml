@@ -13,11 +13,14 @@ ColumnLayout {
     spacing: 14
 
     MathText {
+        objectName: "lessonDefinition"
         visible: root.rich
         text: root.guide ? root.guide.definition || "" : ""
         font.pixelSize: root.bodySize + 1
         font.weight: Font.DemiBold
         wrapMode: Text.WordWrap
+        selectable: true
+        justify: true
         Layout.fillWidth: true
     }
     Label {
@@ -33,6 +36,8 @@ ColumnLayout {
         font.pixelSize: root.bodySize
         color: root.brandPalette.mutedForeground
         wrapMode: Text.WordWrap
+        selectable: true
+        justify: true
         Layout.fillWidth: true
     }
     Label {
@@ -81,6 +86,8 @@ ColumnLayout {
             text: modelData
             font.pixelSize: root.bodySize
             wrapMode: Text.WordWrap
+            selectable: true
+            justify: true
             Layout.fillWidth: true
         }
     }
@@ -111,6 +118,8 @@ ColumnLayout {
             font.pixelSize: root.bodySize
             color: root.brandPalette.mutedForeground
             wrapMode: Text.WordWrap
+            selectable: true
+            justify: true
             Layout.fillWidth: true
         }
     }

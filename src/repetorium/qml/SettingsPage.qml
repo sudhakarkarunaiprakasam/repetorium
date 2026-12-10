@@ -7,7 +7,7 @@ import "BrandColors.js" as BrandColors
 ScrollView {
     id: root
     property bool active: false
-    property string appearanceTheme: "light"
+    property string appearanceTheme: BrandColors.defaultTheme
     property var packState: backend.contentPackState()
     property var packPracticeDays: ({})
     property string packMessage: ""

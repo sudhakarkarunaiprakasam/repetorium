@@ -104,7 +104,8 @@ ScrollView {
     }
 
     ColumnLayout {
-        width: Math.min(root.availableWidth, 900)
+        objectName: "practiceContent"
+        width: Math.min(root.availableWidth, 1100)
         x: (root.availableWidth - width) / 2
         spacing: 20
 

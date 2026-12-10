@@ -82,10 +82,9 @@ available in the theme-aware status legend without hover tooltips. Shift-drag a
 rectangle over the map to zoom into that region. Large maps cluster skills by
 strand and gently pull prerequisite-linked skills closer together; smaller maps
 retain their compact layout. The selected skill's lesson and reflection remain
-available through **Open Lesson**. Choose from 24 palettes in **Settings**,
-including Light, Dark, Paper, and Moss; the additional editor-inspired colors
-and reader-friendly warm neutrals are an initial set to explore. Paper-like
-palettes include only a very subtle texture.
+available through **Open Lesson**. Choose from SeaGlass, Ivory, Terminal,
+Aurora, and Paper in **Settings**. Paper and Ivory include a very subtle
+texture.
 
 Skill Map state colors are drawn from the active theme's own palette and vary
 by theme. They remain subdued while keeping each state readable and distinct.

@@ -2,10 +2,9 @@
 
 Repetorium ships one UI across Windows, Linux, and (later) macOS. Its visual
 language follows Scriptorium's restrained desktop design: quiet surfaces,
-compact controls, fine borders, and restrained rounding. The appearance
-choices are Light and Dark slate, warm Paper with a faint dot texture, and
-deep green Moss. Repetorium keeps its own learning-specific colors and content
-hierarchy.
+compact controls, fine borders, and restrained rounding. The five appearance
+choices are SeaGlass, Ivory, Terminal, Aurora, and warm Paper. Repetorium keeps
+its own learning-specific colors and content hierarchy.
 
 ## Principles
 
@@ -43,7 +42,7 @@ The language is implemented in two layers under `src/repetorium/qml`:
 - Buttons use three consistent roles: `highlighted` is primary, the default
   button is secondary, and `flat` is tertiary. `BrandActionButton` exposes the
   same roles through its `variant` property.
-- `BrandColors.js` provides all four appearance palettes, chart colors, and
+- `BrandColors.js` provides the five appearance palettes, chart colors, and
   theme-specific Skill Map state-color roles. State colors come from the active
   theme's own accent and chart colors rather than a universal legend palette;
   each set remains subdued, distinguishable, and contrast-checked. The Skill Map
@@ -54,7 +53,7 @@ The language is implemented in two layers under `src/repetorium/qml`:
   primary treatment to it, highlights its directly connected skills, and fades
   unrelated skills. Only arrows attached to the selected skill are emphasized;
   curved connectors use arrowheads aligned to their endpoint direction.
-  Mastery status remains available in tooltips and the theme-aware legend.
+  mastery status remains available in the theme-aware legend.
   Searching retains prerequisite context. `mapLegend` supplies the status
   legend surface, text, border, and indicator tokens for every theme.
 
@@ -65,5 +64,5 @@ geometry or colors.
 ## Accessibility
 
 Palette color pairs are contrast-tested (WCAG 4.5:1 for text, 3:1 for
-borders and indicators) in all four themes by `tests/test_ui_regressions.py`.
+borders and indicators) across all five themes by `tests/test_ui_regressions.py`.
 Keep new colors inside `BrandColors.js` so they are covered by those tests.

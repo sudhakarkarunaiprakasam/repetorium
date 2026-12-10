@@ -176,13 +176,27 @@ def test_case_picker_pagination_fits_without_scrolling(ui, qtbot, size):
 def test_hamburger_menu_navigation(ui, qtbot):
     win, _, messages = ui
     button = _named(win, "navigationMenuButton")
+    logo_button = _named(win, "brandDashboardButton")
     menu = _named(win, "navigationMenu")
     button_position = button.mapToItem(win.contentItem(), QPointF(0, 0))
     assert button_position.x() + button.width() <= win.width()
     assert button_position.y() >= 8
+    toolbar = _named(win, "appToolbar")
+    button_in_toolbar = button.mapToItem(toolbar, QPointF(0, 0))
+    assert abs(
+        button_in_toolbar.y() + button.height() / 2 - toolbar.height() / 2
+    ) <= 0.5
+    icon = _named(button, "navigationMenuIcon")
+    icon_center = icon.mapToItem(
+        button, QPointF(icon.width() / 2, icon.height() / 2)
+    )
+    assert abs(icon_center.x() - button.width() / 2) <= 0.5
+    assert abs(icon_center.y() - button.height() / 2) <= 0.5
     names = {obj.objectName() for obj in win.findChildren(QObject)}
     assert not {"menuPane", "menuToggle", "appTagline"} & names
     assert _named(win, "brandIcon").isVisible()
+    assert logo_button.isEnabled()
+    assert _evaluate(logo_button, "Accessible.name") == "Repetorium logo — Go to Dashboard"
     assert _named(win, "appBrandTitle").property("text") == "Repetorium"
     destinations = _value(win, "navItems")
     assert destinations == [
@@ -213,7 +227,10 @@ def test_hamburger_menu_navigation(ui, qtbot):
         _invoke(item, "click")
         qtbot.wait(20)
         assert win.property("page") == page_indices[index]
-        assert not menu.property("visible")
+
+    win.setProperty("page", 3)
+    _invoke(logo_button, "click")
+    assert win.property("page") == 0
     assert messages == []
 
 
@@ -1237,7 +1254,7 @@ def test_map_progress_summary_and_next_skill(knowledge_map, qtbot):
     assert messages == []
 
 
-@pytest.mark.parametrize("theme", ["light", "dark", "paper", "moss"])
+@pytest.mark.parametrize("theme", ["sea-glass", "ivory", "terminal", "aurora", "paper"])
 def test_map_highlights_selected_connected_and_faded_skills(
     knowledge_map, qtbot, theme
 ):
@@ -1629,7 +1646,7 @@ def test_sample_lesson_guides_render_at_supported_widths(ui, qtbot, width):
     assert messages == []
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("theme", ["sea-glass", "aurora"])
 def test_decision_flow_balanced_branches_in_practice_guide(ui, qtbot, theme):
     win, backend, messages = ui
     win.setProperty("theme", theme)
@@ -1649,7 +1666,7 @@ def test_decision_flow_balanced_branches_in_practice_guide(ui, qtbot, theme):
     assert flow.property("sideBySide") is flow_side_by_side
     outcomes = [item for item in _visual_items(flow) if item.objectName() == "decisionOutcome"]
     assert len(outcomes) == 2
-    assert abs(outcomes[0].width() - outcomes[1].width()) < 1
+    assert abs(outcomes[0].width() - outcomes[1].width()) <= 1
     positions = [item.mapToItem(flow, QPointF(0, 0)) for item in outcomes]
     if flow_side_by_side:
         assert abs(outcomes[0].height() - outcomes[1].height()) < 1

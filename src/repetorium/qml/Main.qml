@@ -13,12 +13,18 @@ ApplicationWindow {
     visible: true
     title: "Repetorium — Personal Knowledge"
 
-    property string theme: backend.getSetting("theme", "light")
+    property string theme: BrandColors.normalizeTheme(
+        backend.getSetting("theme", BrandColors.defaultTheme))
     property int page: 0
     readonly property var brandPalette: BrandColors.forTheme(theme)
 
     // The singleton is the reactive theme bus for the whole app.
     Binding { target: Theme; property: "mode"; value: win.theme }
+
+    Component.onCompleted: {
+        if (backend.getSetting("theme", BrandColors.defaultTheme) !== theme)
+            backend.setSetting("theme", theme)
+    }
 
     // One palette swap re-themes every control in the unified style.
     palette.window: brandPalette.surface
@@ -145,16 +151,30 @@ ApplicationWindow {
             Layout.leftMargin: 16
             Layout.rightMargin: 12
             spacing: 10
-            Image {
-                id: brandIcon
-                objectName: "brandIcon"
-                source: "icons/repetorium.svg"
-                sourceSize.width: 64
-                sourceSize.height: 64
+            ToolButton {
+                id: brandDashboardButton
+                objectName: "brandDashboardButton"
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
-                Accessible.role: Accessible.Graphic
-                Accessible.name: "Repetorium logo"
+                padding: 0
+                Accessible.name: "Repetorium logo — Go to Dashboard"
+                ToolTip.visible: hovered
+                ToolTip.text: "Go to Dashboard"
+                contentItem: Image {
+                    id: brandIcon
+                    objectName: "brandIcon"
+                    source: "icons/repetorium.svg"
+                    sourceSize.width: 64
+                    sourceSize.height: 64
+                    fillMode: Image.PreserveAspectFit
+                    Accessible.ignored: true
+                }
+                background: Rectangle {
+                    radius: Theme.controlRadius
+                    color: brandDashboardButton.down ? Theme.overlay(0.12)
+                        : brandDashboardButton.hovered ? Theme.overlay(0.06) : "transparent"
+                }
+                onClicked: win.page = 0
             }
             Label {
                 objectName: "appBrandTitle"
@@ -169,19 +189,38 @@ ApplicationWindow {
                 objectName: "navigationMenuButton"
                 Layout.preferredWidth: 44
                 Layout.preferredHeight: 44
-                Layout.alignment: Qt.AlignRight | Qt.AlignBottom
-                Layout.bottomMargin: 3
+                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 Accessible.name: "Open navigation menu"
                 ToolTip.visible: hovered
                 ToolTip.text: "Navigate to a page"
-                contentItem: Column {
-                    width: 20
-                    spacing: 4
-                    anchors.centerIn: parent
-                    Repeater {
-                        model: 3
-                        delegate: Rectangle {
-                            required property int index
+                contentItem: Item {
+                    Item {
+                        objectName: "navigationMenuIcon"
+                        width: 24
+                        height: 24
+                        anchors.centerIn: parent
+                        Rectangle {
+                            objectName: "navigationMenuIconTop"
+                            x: 2
+                            y: 4
+                            width: 20
+                            height: 2
+                            radius: 1
+                            color: win.brandPalette.foreground
+                        }
+                        Rectangle {
+                            objectName: "navigationMenuIconMiddle"
+                            x: 2
+                            y: 11
+                            width: 20
+                            height: 2
+                            radius: 1
+                            color: win.brandPalette.foreground
+                        }
+                        Rectangle {
+                            objectName: "navigationMenuIconBottom"
+                            x: 2
+                            y: 18
                             width: 20
                             height: 2
                             radius: 1

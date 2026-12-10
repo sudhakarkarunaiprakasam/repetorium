@@ -21,6 +21,8 @@ ColumnLayout {
         }
         font.pixelSize: root.fontSize
         wrapMode: Text.WordWrap
+        selectable: true
+        justify: root.kind === "text"
         Layout.fillWidth: true
     }
     CodeBlock {
@@ -34,13 +36,15 @@ ColumnLayout {
         items: visible ? root.block.items : []
         ordered: root.kind === "ordered_list"
         fontSize: root.fontSize
+        selectByMouse: true
         Layout.fillWidth: true
         Layout.topMargin: 4
         Layout.bottomMargin: 4
     }
-    Label {
+    MathText {
         visible: root.kind === "table" && !!(root.block && root.block.caption)
         text: root.block && root.block.caption ? root.block.caption : ""
+        selectable: true
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

@@ -44,10 +44,7 @@ from repetorium.question_levels import (
 )
 
 SUPPORTED_APPEARANCE_THEMES = frozenset({
-    "light", "dark", "paper", "moss", "arctic", "lavender", "sage", "sunrise",
-    "sea-glass", "rose", "sandstone", "ivory", "sepia", "cloud", "aurora",
-    "midnight", "amethyst", "ember", "ocean", "rosewood", "terminal",
-    "graphite", "indigo", "cinder",
+    "sea-glass", "ivory", "terminal", "aurora", "paper",
 })
 
 

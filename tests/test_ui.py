@@ -333,9 +333,14 @@ def test_hamburger_menu_replaces_sidebar_branding(ui, qtbot):
     title = win.findChild(QObject, "appBrandTitle")
     assert brand is not None and brand.isVisible()
     assert title is not None and title.property("text") == "Repetorium"
+    logo_button = win.findChild(QObject, "brandDashboardButton")
+    assert logo_button is not None and logo_button.isEnabled()
     position = button.mapToItem(win.contentItem(), 0, 0)
     assert position.x() + button.width() <= win.width()
     assert position.y() >= 8
+    toolbar = win.findChild(QObject, "appToolbar")
+    button_in_toolbar = button.mapToItem(toolbar, 0, 0)
+    assert abs(button_in_toolbar.y() + button.height() / 2 - toolbar.height() / 2) <= 0.5
     QMetaObject.invokeMethod(button, "click", Qt.DirectConnection)
     qtbot.wait(30)
     assert menu.property("visible")
@@ -344,7 +349,7 @@ def test_hamburger_menu_replaces_sidebar_branding(ui, qtbot):
     assert messages == []
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("theme", ["sea-glass", "terminal"])
 def test_hamburger_and_header_branding_remain_visible(ui, qtbot, theme):
     win, _, messages = ui
     win.setProperty("theme", theme)

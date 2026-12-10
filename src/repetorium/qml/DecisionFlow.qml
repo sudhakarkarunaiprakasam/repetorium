@@ -48,6 +48,8 @@ ColumnLayout {
                         font.pixelSize: root.bodySize
                         font.weight: Font.DemiBold
                         wrapMode: Text.WordWrap
+                        selectable: true
+                        justify: true
                         Layout.fillWidth: true
                     }
                 }
@@ -162,6 +164,8 @@ ColumnLayout {
                                     text: branch.modelData.detail
                                     font.pixelSize: root.bodySize
                                     wrapMode: Text.WordWrap
+                                    selectable: true
+                                    justify: true
                                     Layout.fillWidth: true
                                 }
                             }

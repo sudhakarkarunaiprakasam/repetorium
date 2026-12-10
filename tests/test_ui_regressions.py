@@ -3,13 +3,15 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject, Qt
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPointF, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlExpression, qmlContext
+from PySide6.QtTest import QTest
 from test_ui import _find
 from test_ui import ui as ui_fixture
 
 import repetorium.packs as pack_module
+from repetorium.app import create_engine
 from repetorium.paths import QML_DIR
 from repetorium.ui.backend import SUPPORTED_APPEARANCE_THEMES
 
@@ -98,23 +100,19 @@ def test_brand_palette_meets_contrast_targets(ui, qtbot, theme):
         evaluate(win, "JSON.stringify(BrandColors.mapStatusColors(theme))")
     )
     status_roles = {
-        "light": {
+        "sea-glass": {
             "mastered": "successText", "due": "gold",
             "learning": "accent", "available": "plum",
         },
-        "dark": {
+        "ivory": {
             "mastered": "successText", "due": "gold",
-            "learning": "accent", "available": "plum",
+            "learning": "coral", "available": "blue",
         },
         "paper": {
             "mastered": "successText", "due": "gold",
             "learning": "coral", "available": "blue",
         },
-        "moss": {
-            "mastered": "successText", "due": "warningText",
-            "learning": "blue", "available": "plum",
-        },
-        "amethyst": {
+        "terminal": {
             "mastered": "successText", "due": "gold",
             "learning": "accent", "available": "blue",
         },
@@ -122,19 +120,8 @@ def test_brand_palette_meets_contrast_targets(ui, qtbot, theme):
             "mastered": "successText", "due": "gold",
             "learning": "accent", "available": "plum",
         },
-        "graphite": {
-            "mastered": "successText", "due": "gold",
-            "learning": "accent", "available": "blue",
-        },
-        "rosewood": {
-            "mastered": "successText", "due": "gold",
-            "learning": "accent", "available": "blue",
-        },
     }
-    theme_roles = status_roles.get(
-        theme,
-        {"mastered": "successText", "due": "gold", "learning": "accent", "available": "plum"},
-    )
+    theme_roles = status_roles[theme]
     expected_status_colors = {
         status: palette[role] for status, role in theme_roles.items()
     }
@@ -159,12 +146,12 @@ def test_brand_palette_meets_contrast_targets(ui, qtbot, theme):
             assert contrast_ratio(palette["onPrimary"], color) >= 4.5, (
                 f"{theme} Skill Map {status} label has insufficient contrast"
             )
-@pytest.mark.parametrize("theme", ["light", "dark", "paper", "moss"])
+@pytest.mark.parametrize("theme", THEME_VALUES)
 def test_appearance_theme_settings_round_trip(ui, qtbot, theme):
     win, backend, messages = ui
     backend.setSetting("theme", theme)
-    assert backend.getSetting("theme", "light") == theme
-    win.setProperty("theme", backend.getSetting("theme", "light"))
+    assert backend.getSetting("theme", "sea-glass") == theme
+    win.setProperty("theme", backend.getSetting("theme", "sea-glass"))
     win.setProperty("page", 5)
     qtbot.wait(30)
     settings = _find(win, "SettingsPage")
@@ -175,7 +162,7 @@ def test_appearance_theme_settings_round_trip(ui, qtbot, theme):
         "currentIndex",
         (selector.property("currentIndex") + 1) % len(THEME_VALUES),
     )
-    updated_theme = "paper" if theme != "paper" else "dark"
+    updated_theme = THEME_VALUES[(THEME_VALUES.index(theme) + 1) % len(THEME_VALUES)]
     win.setProperty("theme", updated_theme)
     qtbot.wait(30)
     assert selector.property("currentValue") == updated_theme
@@ -191,7 +178,7 @@ def test_combo_box_indicator_has_right_edge_padding(ui, qtbot):
     assert edge_gap >= 8
 
 
-def test_extra_themes_are_selectable_and_persisted(ui, qtbot):
+def test_only_five_selected_themes_are_available_and_persisted(ui, qtbot):
     win, backend, messages = ui
     win.setProperty("page", 5)
     qtbot.wait(30)
@@ -199,19 +186,35 @@ def test_extra_themes_are_selectable_and_persisted(ui, qtbot):
     selector = _named(settings, "themeSetting")
     values = json.loads(evaluate(win, "JSON.stringify(BrandColors.themeOptions.map(option => option.value))"))
     assert set(values) == SUPPORTED_APPEARANCE_THEMES
-    assert len(values) == 24
+    assert set(values) == {"sea-glass", "ivory", "terminal", "aurora", "paper"}
 
-    original_themes = {"light", "dark", "paper", "moss"}
-    for theme in sorted(SUPPORTED_APPEARANCE_THEMES - original_themes):
+    labels = json.loads(evaluate(win, "JSON.stringify(BrandColors.themeOptions.map(option => option.label))"))
+    assert labels == ["SeaGlass", "Ivory", "Terminal", "Aurora", "Paper"]
+    assert win.property("theme") == "sea-glass"
+    for theme in sorted(SUPPORTED_APPEARANCE_THEMES):
         backend.setSetting("theme", theme)
-        assert backend.getSetting("theme", "light") == theme
+        assert backend.getSetting("theme", "sea-glass") == theme
         win.setProperty("theme", theme)
         qtbot.wait(5)
         assert selector.property("currentValue") == theme
+    assert evaluate(win, 'BrandColors.normalizeTheme("light")') == "sea-glass"
+    assert evaluate(win, 'BrandColors.normalizeTheme("moss")') == "sea-glass"
     assert messages == []
 
 
-@pytest.mark.parametrize("theme", ["light", "dark", "paper", "moss"])
+def test_legacy_appearance_theme_falls_back_to_seaglass(ui):
+    _, backend, _ = ui
+    backend.tutor.store.set("setting.theme", "light")
+
+    engine = create_engine(backend)
+    restored_window = engine.rootObjects()[0]
+    assert restored_window.property("theme") == "sea-glass"
+    assert backend.getSetting("theme", "") == "sea-glass"
+    restored_window.close()
+    engine.deleteLater()
+
+
+@pytest.mark.parametrize("theme", THEME_VALUES)
 def test_map_action_button_variants_follow_theme(ui, qtbot, theme):
     win, backend, _ = ui
     win.setProperty("theme", theme)
@@ -238,7 +241,7 @@ def test_map_action_button_variants_follow_theme(ui, qtbot, theme):
         assert contrast_ratio(palette[foreground], palette[background]) >= 4.5
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("theme", ["sea-glass", "terminal"])
 def test_learn_lesson_button_text_contrasts_with_primary(ui, qtbot, theme):
     win, _, _ = ui
     win.setProperty("theme", theme)
@@ -261,7 +264,7 @@ def test_learn_lesson_button_text_contrasts_with_primary(ui, qtbot, theme):
         assert contrast_ratio(foreground, background) >= 4.5
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("theme", ["sea-glass", "terminal"])
 def test_secondary_button_and_card_boundaries_have_contrast(ui, qtbot, theme):
     win, _, _ = ui
     win.setProperty("theme", theme)
@@ -292,7 +295,7 @@ def test_secondary_button_and_card_boundaries_have_contrast(ui, qtbot, theme):
     assert evaluate(button, "contentItem.color.toString()") == palette["accent"]
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("theme", ["sea-glass", "terminal"])
 def test_mock_test_method_selection_has_contrast(ui, qtbot, theme):
     win, _, _ = ui
     win.setProperty("theme", theme)
@@ -319,7 +322,7 @@ def test_mock_test_method_selection_has_contrast(ui, qtbot, theme):
         assert contrast_ratio(foreground, background) >= 4.5
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("theme", ["sea-glass", "terminal"])
 def test_map_search_placeholder_uses_accessible_muted_color(ui, qtbot, theme):
     win, _, _ = ui
     win.setProperty("theme", theme)
@@ -805,7 +808,11 @@ def test_rich_lesson_blocks_render_without_executing_code(ui, qtbot):
                 "try:\n"
                 "    age = int(age_text)"
             )},
-            {"type": "table", "headers": ["Trial", "Value"], "rows": [[1, 2.0]]},
+            {"type": "table", "headers": [
+                "Side of the decision", "Concept", "Economic meaning",
+            ], "rows": [[
+                "Investment", "Assets in place", "Existing operations and cash flows",
+            ]]},
             {"type": "chart", "chart": {
                 "type": "scatter",
                 "title": "Value by trial",
@@ -820,7 +827,22 @@ def test_rich_lesson_blocks_render_without_executing_code(ui, qtbot):
     guide = _named(practice, "practiceLessonGuide")
     blocks = _named(guide, "lessonContentBlocks")
     assert evaluate(blocks, "count") == 4
+    math_block = evaluate(blocks, "itemAt(0)")
+    math_text = evaluate(math_block, "children[0]")
+    assert math_text.width() == pytest.approx(math_block.width()), (
+        practice.width(), _named(practice, "practiceContent").width(),
+        guide.width(), math_block.width(), math_text.width(),
+    )
     assert "∑" in evaluate(blocks, "itemAt(0).children[0].formattedText")
+    assert evaluate(blocks, "itemAt(0).children[0].selectable")
+    selectable_text = evaluate(
+        blocks,
+        "itemAt(0).children[0].children.find("
+        "child => child.objectName === 'mathTextSelectableRenderer')",
+    )
+    assert selectable_text.property("readOnly")
+    assert selectable_text.property("selectByMouse")
+    assert evaluate(guide, "children[0].selectable")
     code_block = evaluate(blocks, "itemAt(1).children[1]")
     assert code_block.objectName() == "lessonCodeBlock"
     assert evaluate(code_block, "isDisplayOnly")
@@ -830,28 +852,156 @@ def test_rich_lesson_blocks_render_without_executing_code(ui, qtbot):
     copy_button = _named(code_block, "copyCodeButton")
     evaluate(copy_button, "clicked()")
     assert copy_button.property("text") == "Copied"
-    table = evaluate(blocks, "itemAt(2).children[3]")
+    table = evaluate(
+        blocks,
+        "itemAt(2).children.find(child => child.objectName === 'lessonDataTable')",
+    )
     assert table.objectName() == "lessonDataTable"
-    headers = _named(table, "tableHeaderCells")
-    assert evaluate(headers, "count") == 2
-    assert all(
-        evaluate(headers, f"itemAt({index}).horizontalAlignment === Text.AlignLeft")
-        for index in range(2)
-    )
-    rows = _named(table, "tableDataRows")
-    assert evaluate(rows, "itemAt(0).bodyCells.count") == 2
-    assert all(
-        evaluate(
-            rows,
-            f"itemAt(0).bodyCells.itemAt({index}).horizontalAlignment === Text.AlignLeft",
+    selection_surface = _named(table, "tableSelectionSurface")
+    assert selection_surface.property("readOnly")
+    assert selection_surface.property("selectByMouse")
+    assert selection_surface.width() == pytest.approx(table.width())
+    assert evaluate(selection_surface, "color.a") == 1
+    assert evaluate(selection_surface, "selectedTextColor.toString()") == \
+        evaluate(table, "brandPalette.onPrimary.toString()")
+    headers = _named(table, "tableHeaderCellRepeater")
+    assert headers.property("count") == 3
+    header_cells = [
+        evaluate(headers, f"itemAt({index})") for index in range(3)
+    ]
+    header_widths = [cell.width() for cell in header_cells]
+    assert sum(header_widths) == pytest.approx(table.width())
+    assert header_widths[0] < header_widths[2]
+    for index, value in enumerate(
+        ("Side of the decision", "Concept", "Economic meaning")
+    ):
+        cell = header_cells[index]
+        text = evaluate(
+            cell, "children.find(child => child.objectName === 'lessonTableHeaderText')"
         )
-        for index in range(2)
+        assert text.property("text") == value
+        assert text.property("readOnly")
+        assert text.property("opacity") == 0
+        assert text.property("opacity") == 0
+
+    rows = _named(table, "tableDataRows")
+    body = evaluate(rows, "itemAt(0)")
+    body_cells = _named(body, "tableBodyCells")
+    qtbot.waitUntil(lambda: evaluate(body_cells, "itemAt(0) !== null"))
+    for index, value in enumerate(
+        ("Investment", "Assets in place", "Existing operations and cash flows")
+    ):
+        cell = evaluate(body_cells, f"itemAt({index})")
+        text = evaluate(
+            cell, "children.find(child => child.objectName === 'lessonTableCellText')"
+        )
+        assert text.property("text") == value
+        assert text.property("readOnly")
+        assert text.property("opacity") == 0
+
+    first_text = evaluate(
+        header_cells[0],
+        "children.find(child => child.objectName === 'lessonTableHeaderText')",
     )
+    heading_start = first_text.mapToScene(
+        QPointF(2, first_text.height() / 2)
+    ).toPoint()
+    heading_end = first_text.mapToScene(
+        QPointF(first_text.width() - 2, first_text.height() / 2)
+    ).toPoint()
+    QTest.mousePress(win, Qt.LeftButton, Qt.NoModifier, heading_start)
+    QTest.mouseMove(win, heading_end, 100)
+    QTest.mouseRelease(win, Qt.LeftButton, Qt.NoModifier, heading_end)
+    assert "Side of the decision" in table.property("selectedTableText")
+
+    last_cell = evaluate(body_cells, "itemAt(2)")
+    last_text = evaluate(
+        last_cell,
+        "children.find(child => child.objectName === 'lessonTableCellText')",
+    )
+    start = first_text.mapToScene(QPointF(2, first_text.height() / 2)).toPoint()
+    end = last_text.mapToScene(QPointF(
+        last_text.width() - 2, last_text.height() / 2
+    )).toPoint()
+    QTest.mousePress(win, Qt.LeftButton, Qt.NoModifier, start)
+    QTest.mouseMove(win, end, 100)
+    QTest.mouseRelease(win, Qt.LeftButton, Qt.NoModifier, end)
+    selected_table = table.property("selectedTableText")
+    assert all(value in selected_table for value in (
+        "Side of the decision", "Economic meaning", "Investment",
+        "Existing operations and cash flows",
+    )), repr(selected_table)
+    QTest.keyClick(win, Qt.Key_C, Qt.ControlModifier)
+    copied_table = QGuiApplication.clipboard().text()
+    assert "Side of the decision" in copied_table
+    assert "Existing operations and cash flows" in copied_table
+    assert messages == []
+
+
+def test_lesson_text_can_be_selected_with_mouse(ui, qtbot):
+    win, _, messages = ui
+    win.setProperty("minimumWidth", 1)
+    win.setWindowState(Qt.WindowNoState)
+    win.resize(1280, 820)
+    win.setProperty("page", 1)
+    qtbot.wait(30)
+    practice = _find(win, "PracticePage")
+    practice.setProperty("task", {
+        "kind": "lesson",
+        "title": "Selectable text",
+        "guide": {"definition": (
+            "Select this lesson text. This paragraph is deliberately long enough\n"
+            "to wrap across several lines so its text alignment can be verified."
+        )},
+        "lesson": [
+            "Another selectable lesson paragraph with enough words to wrap across\n"
+            "multiple lines and make sure justification reaches the right edge."
+        ],
+    })
+    practice.setProperty("phase", "intro")
+    qtbot.wait(80)
+
+    content = _named(practice, "practiceContent")
+    assert content.width() == pytest.approx(min(practice.width(), 1100))
+    assert content.x() == pytest.approx((practice.width() - content.width()) / 2)
+    definition = _named(practice, "lessonDefinition")
+    renderer = _named(definition, "mathTextSelectableRenderer")
+    assert renderer.property("readOnly")
+    assert renderer.property("selectByMouse")
+    assert renderer.width() == pytest.approx(definition.width())
+    assert definition.property("justify")
+    assert evaluate(renderer, "horizontalAlignment === TextEdit.AlignJustify")
+    assert '<p align="justify"' in renderer.property("text")
+    justified_markup = evaluate(definition, "formattedForSelection()")
+    assert justified_markup.startswith('<p align="justify"')
+    assert "long enough to wrap" in justified_markup
+    assert "long enough<br/>to wrap" not in justified_markup
+    start = renderer.mapToScene(QPointF(
+        evaluate(renderer, "positionToRectangle(0).x + 1"),
+        evaluate(
+            renderer,
+            "positionToRectangle(0).y + positionToRectangle(0).height / 2",
+        ),
+    )).toPoint()
+    end = renderer.mapToScene(QPointF(
+        evaluate(renderer, "positionToRectangle(length - 1).x"),
+        evaluate(
+            renderer,
+            "positionToRectangle(length - 1).y + "
+            "positionToRectangle(length - 1).height / 2",
+        ),
+    )).toPoint()
+    QTest.mousePress(win, Qt.LeftButton, Qt.NoModifier, start)
+    QTest.mouseMove(win, end, 100)
+    QTest.mouseRelease(win, Qt.LeftButton, Qt.NoModifier, end)
+    assert renderer.property("selectedText").startswith("Select this lesson text")
     assert messages == []
 
 
 @pytest.mark.parametrize(("theme", "width"), [
-    ("light", 420), ("light", 1280), ("dark", 420), ("dark", 1280),
+    (theme, width)
+    for theme in THEME_VALUES
+    for width in (420, 1280)
 ])
 def test_native_lists_render_in_practice_lessons_and_question_exhibits(ui, qtbot, theme, width):
     win, _, messages = ui
@@ -882,6 +1032,11 @@ def test_native_lists_render_in_practice_lessons_and_question_exhibits(ui, qtbot
     assert evaluate(blocks, "count") == 2
     assert evaluate(blocks, "itemAt(0).children[2].objectName") == "contentListBlock"
     assert evaluate(blocks, "itemAt(0).children[2].items.length") == len(ordered_items)
+    assert evaluate(blocks, "itemAt(0).children[2].selectByMouse")
+    assert evaluate(
+        blocks,
+        "itemAt(0).children[2].children[0].children[1].selectable",
+    )
     assert [
         evaluate(blocks, f"itemAt(0).children[2].children[{index}].children[0].text")
         for index in range(len(ordered_items))
