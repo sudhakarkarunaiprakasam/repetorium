@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "."
 
-ScrollView {
+LessonScrollView {
     id: root
     // phase: empty | intro | question | feedback | summary
     property string phase: "empty"
@@ -13,6 +13,7 @@ ScrollView {
     property string confidence: ""
     property bool lessonOpened: false
     property string summary: ""
+    keyboardScrollEnabled: root.phase === "intro" && !lessonDialog.visible
     property int masteryStreakTarget: Number(backend.getSetting("mastery_streak", 3))
     readonly property var brandPalette: Theme.palette
     signal exitRequested()
@@ -469,10 +470,10 @@ ScrollView {
             height: Math.min(root.height - 40, 680)
             anchors.centerIn: Overlay.overlay
             standardButtons: Dialog.Close
-            contentItem: ScrollView {
+            contentItem: LessonScrollView {
                 id: lessonScroll
                 objectName: "practiceLessonDialogScroll"
-                contentWidth: availableWidth
+                keyboardScrollEnabled: lessonDialog.visible
                 ColumnLayout {
                     width: lessonScroll.availableWidth
                     LessonGuide {

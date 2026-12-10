@@ -1528,6 +1528,42 @@ def test_skill_map_renders_authored_code_lesson_read_only(ui, qtbot):
     assert messages == []
 
 
+def test_lesson_scroll_uses_smooth_keyboard_movement(ui, qtbot):
+    win, _, messages = ui
+    win.setProperty("page", 1)
+    practice = _find(win, "PracticePage")
+    paragraphs = [
+        f"Lesson paragraph {index}. " + "Read this explanation carefully. " * 12
+        for index in range(24)
+    ]
+    practice.setProperty("task", {
+        "kind": "lesson",
+        "title": "Keyboard scrolling",
+        "guide": {"definition": "A test lesson."},
+        "lesson": paragraphs,
+    })
+    practice.setProperty("phase", "intro")
+    qtbot.wait(60)
+
+    assert _evaluate(practice, "contentItem.contentHeight > contentItem.height")
+    assert _evaluate(practice, "keyboardScrollEnabled")
+    win.requestActivate()
+    qtbot.wait(30)
+    QTest.keyClick(win, Qt.Key_PageDown)
+    qtbot.wait(50)
+    intermediate = _evaluate(practice, "contentItem.contentY")
+    assert 0 < intermediate < practice.height() * 0.82
+    qtbot.wait(250)
+    assert _evaluate(practice, "contentItem.contentY") > intermediate
+
+    QTest.keyClick(win, Qt.Key_End)
+    qtbot.wait(260)
+    assert _evaluate(practice, "contentItem.contentY") == pytest.approx(
+        _evaluate(practice, "contentItem.contentHeight - contentItem.height"), abs=1
+    )
+    assert messages == []
+
+
 def test_skill_map_renders_long_native_list_lessons(ui, qtbot):
     win, backend, messages = ui
     ordered_items = [f"Step {index}: perform the verified action." for index in range(1, 31)]

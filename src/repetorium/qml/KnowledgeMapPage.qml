@@ -1113,10 +1113,10 @@ Item {
         height: Math.min(root.height - 40, 680)
         anchors.centerIn: Overlay.overlay
         standardButtons: Dialog.Close
-        contentItem: ScrollView {
+        contentItem: LessonScrollView {
             id: sidebarView
             objectName: "mapLessonDialogScroll"
-            contentWidth: availableWidth
+            keyboardScrollEnabled: lessonDialog.visible
             clip: true
             ColumnLayout {
                 width: sidebarView.availableWidth
